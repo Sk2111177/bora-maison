@@ -1,0 +1,108 @@
+# BORA Maison — Android + ESP32 en Wi-Fi (4 lampes, luminosité, alarme, assistant vocal « BORA »)
+
+## 1. Ce qu'il faut acheter
+
+| Élément | Quantité | Remarque |
+|---|---|---|
+| Carte **ESP32** (ESP32 DevKit / « ESP32-WROOM-32 ») | 1 | remplace l'Arduino **et** le HC-05 |
+| **Option A – lampes LED 12 V** : MOSFET **IRLB8721** (ou IRLZ44N) + résistances 100 Ω et 10 kΩ | 4 de chaque | + alimentation 12 V et un petit convertisseur 12 V → 5 V pour l'ESP32 |
+| **Option B – lampes 220 V** : module « AC Light Dimmer 4 canaux » (RobotDyn) | 1 | ampoules **dimmables** obligatoires |
+| **Alarme** : buzzer actif 5 V + transistor 2N2222 + résistance 1 kΩ, **ou** module relais 1 canal + sirène 12 V | 1 | |
+
+> ⚠️ Un **relais** ne permet que ON/OFF : il ne peut pas baisser la luminosité.
+> L'ESP32 sort du **3,3 V** (et non 5 V) : prenez un MOSFET qui conduit bien à 3,3 V (IRLB8721 conseillé).
+
+## 2. Câblage
+
+```
+Lampes (sorties PWM de l'ESP32)
+ GPIO25 -> Salon   GPIO26 -> Balcon   GPIO27 -> Cuisine   GPIO14 -> Chambre
+ GPIO13 -> Alarme
+```
+
+**Alarme (buzzer)** :
+```
+GPIO13 --[1kΩ]-- Base 2N2222
+Émetteur -> GND
+Collecteur -> (–) du buzzer ; (+) du buzzer -> 5V (VIN)
+```
+Pour une vraie **sirène 12 V** : GPIO13 -> entrée IN d'un module relais (compatible 3,3 V) ;
+le relais coupe le +12 V de la sirène. L'alarme s'arrête seule au bout de 2 minutes
+(modifiable : `DUREE_ALARME` dans le programme).
+
+**Option A (LED 12 V)**, pour chaque lampe :
+```
+ESP32 GPIO --[100Ω]-- Grille (G) du MOSFET
+                       |
+                     [10kΩ] vers GND
+Source (S)  -> GND (commun ESP32 + alim 12 V)
+Drain  (D)  -> (–) de la lampe LED ; (+) de la lampe -> +12 V
+ESP32 alimentée par USB ou par un convertisseur 12 V -> 5 V sur la broche VIN/5V
+```
+Programme : `esp32/LampesESP32/LampesESP32.ino`
+
+**Option B (220 V)** : Z-C du module -> **GPIO33**, PWM1..4 -> GPIO25, 26, 27, 14, VCC -> 3V3.
+Bibliothèque **RBDdimmer** + paquet ESP32 en **version 2.0.17** (voir en tête du programme).
+Programme : `esp32/LampesESP32_220V/LampesESP32_220V.ino`
+⚠️ **Le 220 V peut tuer : faites faire la partie secteur par un électricien.**
+
+## 3. Programmer l'ESP32
+1. IDE Arduino → *Fichier > Préférences* → « URL de gestionnaire de cartes » :
+   `https://espressif.github.io/arduino-esp32/package_esp32_index.json`
+2. *Outils > Type de carte > Gestionnaire de cartes* → installez **esp32 by Espressif**.
+3. Ouvrez le programme, modifiez en haut : **nom du Wi-Fi**, **mot de passe** et l'**adresse IP fixe**
+   (ex. `192.168.1.50` ; elle doit être dans le même réseau que votre box : souvent 192.168.1.x ou 192.168.0.x).
+4. Carte « **ESP32 Dev Module** », bon port COM → Téléverser
+   (si « Connecting.... » bloque, maintenez le bouton **BOOT** de l'ESP32).
+5. Moniteur série à **115200 bauds** : l'ESP32 affiche « Connecté ! Adresse IP : … ».
+6. **Test sans l'appli** : sur le téléphone (connecté au même Wi-Fi), ouvrez Chrome à l'adresse
+   `http://192.168.1.50` → une petite page avec ON/OFF et curseurs apparaît.
+
+## 4. Installer l'application Android
+1. Installez **Android Studio** (gratuit) : https://developer.android.com/studio
+2. *File > Open* → choisissez le dossier `android`. Attendez la fin de la synchronisation Gradle.
+3. Sur le téléphone : activez les *Options pour les développeurs* + *Débogage USB*, branchez-le.
+4. Cliquez ▶ **Run**. (Ou *Build > Build APK(s)* pour obtenir un fichier .apk à installer.)
+
+## 5. Utilisation
+1. Le téléphone doit être connecté au **même Wi-Fi** que l'ESP32.
+2. Ouvrez l'appli → bouton **Adresse** → tapez l'adresse de l'ESP32 (ex. `192.168.1.50`) → OK.
+   Elle est mémorisée : à faire une seule fois. Le haut de l'écran affiche « Connecté : … ».
+3. Boutons **ON / OFF** et curseur de **luminosité** pour chaque pièce.
+4. L'assistant s'appelle **BORA**. Deux façons de lui parler :
+   - **Bouton « Parler à BORA »** : appuyez puis parlez. Vous pouvez dire « BORA » ou non.
+   - **Interrupteur « Mains libres »** : le téléphone écoute en permanence (l'appli doit rester ouverte,
+     l'écran reste allumé ; idéal pour un vieux téléphone posé sur un support et branché au chargeur).
+     Là, il faut **commencer par « BORA »** pour que la télé ou les conversations ne déclenchent rien.
+     Vous pouvez aussi dire juste « BORA » → il répond « Oui ? » → donnez l'ordre dans les 8 secondes.
+5. BORA **répond à voix haute** (« J'allume le salon », « Alarme déclenchée ! »…).
+
+| Vous dites | Résultat |
+|---|---|
+| « BORA, allume toutes les lampes » ou « Allume toutes les lampes » | Les 4 lampes |
+| « BORA, allume la lampe du salon » | Salon allumé (au dernier niveau utilisé) |
+| « Éteins la cuisine » | Cuisine éteinte |
+| « BORA, baisse la luminosité de la chambre » | Chambre –25 % |
+| « Augmente le balcon » | Balcon +25 % |
+| « BORA, mets le salon à 30 % » / « Baisse la chambre à vingt pour cent » | Niveau exact |
+| « Cuisine à la moitié » / « Salon au maximum » | 50 % / 100 % |
+| « Allume le salon et la cuisine » | Plusieurs pièces à la fois |
+| « **BORA, fais sonner l'alarme** » / « Déclenche la sirène » | Alarme en marche |
+| « **BORA, arrête l'alarme** » / « Coupe l'alarme » / « Stop alarme » | Alarme arrêtée |
+
+La voix utilise l'application **Google** du téléphone (déjà présente sur la plupart des Android).
+Pour la reconnaissance hors-ligne : *Paramètres Google > Voix > Reconnaissance vocale hors connexion > Français*.
+
+## 6. Ajouter des mots
+Fichier `android/app/src/main/java/com/maison/lampes/VoiceParser.kt` :
+listes `lampWords` (noms des pièces), les verbes (`baisse`, `eteins`, `allume`…) et `wakeRegex`
+(les façons dont Google peut écrire « BORA » : bora, borah, borra… ajoutez-en si besoin).
+
+## 7. Dépannage
+- « ESP32 injoignable » : vérifiez que le téléphone est sur le même Wi-Fi (pas en 4G) et que l'adresse est bonne.
+- L'ESP32 ne se connecte qu'au Wi-Fi **2,4 GHz** (pas au 5 GHz).
+- `lampes.local` fonctionne sur PC et iPhone, mais pas sur tous les Android : utilisez plutôt l'adresse IP.
+- BORA ne réagit pas en mains libres : regardez ce qui s'affiche en bas de l'écran. Si Google écrit
+  « BORA » autrement (ex. « Dora »), ajoutez ce mot dans `wakeRegex` (fichier `VoiceParser.kt`).
+- Sur certains téléphones, un petit « bip » est émis à chaque relance de l'écoute en mains libres :
+  baissez le volume « Notifications » / « Système » du téléphone.
