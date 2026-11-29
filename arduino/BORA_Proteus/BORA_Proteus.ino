@@ -41,8 +41,9 @@ uint8_t len = 0;
 // ---------------- Affichage ----------------
 void afficherLCD() {
   char l1[17], l2[17];
-  snprintf(l1, sizeof(l1), "%s%4d%% %s%4d%%", ABR[0], niveau[0], ABR[1], niveau[1]);
-  snprintf(l2, sizeof(l2), "%s%4d%% %s%4d%%", ABR[2], niveau[2], ABR[3], niveau[3]);
+  // 16 caractères exactement : "Sal 100% Bal 75%"
+  snprintf(l1, sizeof(l1), "%s%4d%% %s%3d%%", ABR[0], niveau[0], ABR[1], niveau[1]);
+  snprintf(l2, sizeof(l2), "%s%4d%% %s%3d%%", ABR[2], niveau[2], ABR[3], niveau[3]);
   lcd.setCursor(0, 0); lcd.print(l1);
   lcd.setCursor(0, 1);
   if (alarme && (millis() / 500) % 2) lcd.print("!!  ALARME  !!  ");
