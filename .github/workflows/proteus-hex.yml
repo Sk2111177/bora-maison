@@ -1,0 +1,34 @@
+name: Fichier HEX pour Proteus
+
+on:
+  push:
+    branches: [main]
+    paths: ["arduino/**", ".github/workflows/proteus-hex.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  hex:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Installer le support Arduino UNO
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr
+          arduino-cli lib install LiquidCrystal
+      - name: Compiler pour Arduino UNO
+        run: |
+          arduino-cli compile --fqbn arduino:avr:uno --output-dir sortie arduino/BORA_Proteus
+          cp sortie/BORA_Proteus.ino.hex BORA_Proteus.hex
+      - name: Publier le fichier HEX
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: proteus-hex
+          name: BORA — fichier HEX pour Proteus (Arduino UNO)
+          body: Chargez BORA_Proteus.hex dans l'ATmega328P / Arduino UNO de Proteus (horloge 16 MHz).
+          files: BORA_Proteus.hex
+          make_latest: false
