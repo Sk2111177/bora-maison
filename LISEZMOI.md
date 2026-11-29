@@ -93,12 +93,32 @@ Programme : `esp32/LampesESP32_220V/LampesESP32_220V.ino`
 La voix utilise l'application **Google** du téléphone (déjà présente sur la plupart des Android).
 Pour la reconnaissance hors-ligne : *Paramètres Google > Voix > Reconnaissance vocale hors connexion > Français*.
 
-## 6. Ajouter des mots
+## 6. Apparence
+Bouton **🎨** en haut de l'écran : choisissez une couleur (Bleu nuit, Bleu océan, Noir, Violet,
+Vert forêt, Bordeaux) ou **une photo de votre galerie** comme fond. Le choix est mémorisé.
+
+## 7. Utilisation hors ligne (sans Internet)
+- **Lampes, boutons, curseurs, alarme** : fonctionnent **sans Internet**. Tout passe par le Wi-Fi
+  de la maison entre le téléphone et l'ESP32 ; la box n'a pas besoin d'être reliée à Internet.
+- **Sans box du tout** (coupure de courant de la box, maison sans box…) : au démarrage, si l'ESP32
+  ne trouve pas la box, il crée son **propre Wi-Fi « BORA-Maison »** (mot de passe `bora1234`).
+  Connectez le téléphone à ce Wi-Fi ; l'appli le trouve toute seule (adresse `192.168.4.1`).
+  Si Android dit « Pas d'accès Internet, rester connecté ? » → répondez **Oui**.
+  Quand la box remarche, redémarrez l'ESP32 (bouton **EN**) pour qu'il la rejoigne.
+- **Commande vocale hors ligne** : téléchargez une fois le français hors ligne, avec Internet :
+  *Paramètres du téléphone > Google > Paramètres des applis Google > Recherche, Assistant et Voix >
+  Voix > Reconnaissance vocale hors connexion > Français*.
+  (Selon le téléphone : *Paramètres > Système > Langue > Reconnaissance vocale*.)
+  Sans Internet, l'appli demande alors automatiquement la reconnaissance hors ligne.
+- **La voix de BORA** (réponses parlées) fonctionne déjà hors ligne sur la plupart des téléphones.
+  Sinon : *Paramètres > Synthèse vocale > Moteur Google > Installer les données vocales > Français*.
+
+## 8. Ajouter des mots
 Fichier `android/app/src/main/java/com/maison/lampes/VoiceParser.kt` :
 listes `lampWords` (noms des pièces), les verbes (`baisse`, `eteins`, `allume`…) et `wakeRegex`
 (les façons dont Google peut écrire « BORA » : bora, borah, borra… ajoutez-en si besoin).
 
-## 7. Dépannage
+## 9. Dépannage
 - « ESP32 injoignable » : vérifiez que le téléphone est sur le même Wi-Fi (pas en 4G) et que l'adresse est bonne.
 - L'ESP32 ne se connecte qu'au Wi-Fi **2,4 GHz** (pas au 5 GHz).
 - `lampes.local` fonctionne sur PC et iPhone, mais pas sur tous les Android : utilisez plutôt l'adresse IP.

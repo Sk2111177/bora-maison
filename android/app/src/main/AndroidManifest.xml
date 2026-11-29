@@ -3,6 +3,7 @@
 
     <!-- Wi-Fi : communication avec l'ESP32 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Microphone pour la commande vocale -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 

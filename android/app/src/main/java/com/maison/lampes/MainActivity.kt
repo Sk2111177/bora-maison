@@ -4,7 +4,12 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -19,6 +24,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
@@ -27,6 +33,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.materialswitch.MaterialSwitch
 import java.util.Locale
 
@@ -48,11 +57,33 @@ class MainActivity : AppCompatActivity() {
 
     private class Row(val indicator: View, val seek: SeekBar, val percent: TextView)
 
-    private val esp = EspLink(
+    private val esp by lazy { EspLink(
+        applicationContext,
         onOk = { addr -> txtStatus.text = "Connecté : $addr" },
         onError = { msg -> txtStatus.text = msg },
         onLine = ::onEspLine,
+    ) }
+
+    // ---------- Apparence : couleurs et photo de fond ----------
+    private class Palette(val name: String, val bg: Int, val card: Int)
+    private val palettes = listOf(
+        Palette("Bleu nuit", 0xFF0D1B2A.toInt(), 0xFF1B263B.toInt()),
+        Palette("Bleu océan", 0xFF0A2540.toInt(), 0xFF13375E.toInt()),
+        Palette("Noir", 0xFF000000.toInt(), 0xFF1C1C1E.toInt()),
+        Palette("Violet", 0xFF1A1033.toInt(), 0xFF2A1B4D.toInt()),
+        Palette("Vert forêt", 0xFF0B1F17.toInt(), 0xFF163828.toInt()),
+        Palette("Bordeaux", 0xFF2A0E14.toInt(), 0xFF451A24.toInt()),
     )
+    private val cards = mutableListOf<MaterialCardView>()
+
+    private val pickPhoto = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {}
+        getSharedPreferences("config", MODE_PRIVATE).edit().putString("fond", uri.toString()).apply()
+        applyAppearance()
+    }
 
     // ---------- Voix de BORA (synthèse vocale) ----------
     private var tts: TextToSpeech? = null
@@ -91,6 +122,15 @@ class MainActivity : AppCompatActivity() {
         btnAlarm = findViewById(R.id.btnAlarm)
         switchHandsFree = findViewById(R.id.switchHandsFree)
 
+        // Android 15 : l'appli s'affiche sous la barre d'état -> on décale le contenu
+        val content = findViewById<View>(R.id.content)
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        ViewCompat.setOnApplyWindowInsetsListener(content) { v, insets ->
+            val b = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(pad + b.left, pad + b.top, pad + b.right, pad + b.bottom)
+            insets
+        }
+
         val container = findViewById<LinearLayout>(R.id.lampContainer)
         names.forEachIndexed { i, name ->
             val v = layoutInflater.inflate(R.layout.item_lamp, container, false)
@@ -106,6 +146,7 @@ class MainActivity : AppCompatActivity() {
                 override fun onStopTrackingTouch(s: SeekBar) = setLevel(i, s.progress)
             })
             rows += row
+            cards += v as MaterialCardView
             container.addView(v)
             refresh(i)
         }
@@ -113,6 +154,8 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences("config", MODE_PRIVATE)
         esp.address = prefs.getString("adresse", "192.168.1.50")!!
         btnConnect.setOnClickListener { askAddress() }
+        findViewById<View>(R.id.btnTheme).setOnClickListener { chooseAppearance() }
+        applyAppearance()
         findViewById<Button>(R.id.btnAllOn).setOnClickListener { execute(VoiceCommand.On(listOf(0, 1, 2, 3))) }
         findViewById<Button>(R.id.btnAllOff).setOnClickListener { execute(VoiceCommand.Off(listOf(0, 1, 2, 3))) }
         btnAlarm.setOnClickListener { execute(VoiceCommand.Alarm(!alarmOn)) }
@@ -141,6 +184,64 @@ class MainActivity : AppCompatActivity() {
         else { afterMicPermission = action; micPermission.launch(Manifest.permission.RECORD_AUDIO) }
     }
 
+    private fun chooseAppearance() {
+        val prefs = getSharedPreferences("config", MODE_PRIVATE)
+        val items = palettes.map { "● " + it.name } + listOf("🖼️ Choisir une photo de fond…", "✖ Retirer la photo de fond")
+        AlertDialog.Builder(this)
+            .setTitle("Apparence")
+            .setItems(items.toTypedArray()) { _, which ->
+                when {
+                    which < palettes.size -> prefs.edit().putInt("couleur", which).apply()
+                    which == palettes.size -> { pickPhoto.launch(arrayOf("image/*")); return@setItems }
+                    else -> prefs.edit().remove("fond").apply()
+                }
+                applyAppearance()
+            }
+            .show()
+    }
+
+    private fun applyAppearance() {
+        val prefs = getSharedPreferences("config", MODE_PRIVATE)
+        val p = palettes.getOrElse(prefs.getInt("couleur", 0)) { palettes[0] }
+        val photo = prefs.getString("fond", null)?.let { loadBackground(Uri.parse(it)) }
+        if (prefs.contains("fond") && photo == null) {
+            prefs.edit().remove("fond").apply()
+            toast("Photo de fond introuvable")
+        }
+        findViewById<View>(R.id.root).setBackgroundColor(p.bg)
+        val img = findViewById<ImageView>(R.id.bgImage)
+        img.setImageBitmap(photo)
+        img.visibility = if (photo != null) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.bgOverlay).visibility = img.visibility
+        // Cartes légèrement transparentes sur une photo
+        val cardColor = if (photo != null) (p.card and 0x00FFFFFF) or (0xD9 shl 24) else p.card
+        cards.forEach { it.setCardBackgroundColor(cardColor) }
+        @Suppress("DEPRECATION")
+        window.statusBarColor = p.bg
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = p.bg
+    }
+
+    /** Charge la photo réduite à la taille de l'écran (évite de saturer la mémoire). */
+    private fun loadBackground(uri: Uri): Bitmap? = try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        val target = maxOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= target) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+    } catch (e: Exception) {
+        null
+    }
+
+    /** Pas d'Internet ? On demande à Google la reconnaissance vocale hors ligne. */
+    private fun noInternet(): Boolean {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return true
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return true
+        return !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
     // ---------- Adresse de l'ESP32 ----------
     private fun askAddress() {
         val input = EditText(this).apply {
@@ -150,7 +251,8 @@ class MainActivity : AppCompatActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Adresse de l'ESP32")
-            .setMessage("L'adresse IP s'affiche dans le Moniteur série de l'ESP32 au démarrage.")
+            .setMessage("L'adresse IP s'affiche dans le Moniteur série de l'ESP32 au démarrage.\n" +
+                "Sans box : connectez le téléphone au Wi-Fi « BORA-Maison » et mettez 192.168.4.1")
             .setView(input)
             .setPositiveButton("OK") { _, _ ->
                 esp.address = input.text.toString().trim()
@@ -181,6 +283,7 @@ class MainActivity : AppCompatActivity() {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            if (noInternet()) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             putExtra(RecognizerIntent.EXTRA_PROMPT, "BORA vous écoute…")
         }
         try {
@@ -221,6 +324,7 @@ class MainActivity : AppCompatActivity() {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            if (noInternet()) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
         }
         listening = true

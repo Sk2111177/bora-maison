@@ -1,6 +1,13 @@
 <resources>
-    <style name="Theme.Lampes" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="colorPrimary">#F9A825</item>
-        <item name="colorOnPrimary">#000000</item>
+    <!-- Thème sombre « bleu nuit » -->
+    <style name="Theme.Lampes" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#64B5F6</item>
+        <item name="colorOnPrimary">#0D1B2A</item>
+        <item name="colorSecondaryContainer">#24496E</item>
+        <item name="colorOnSecondaryContainer">#E3F2FD</item>
+        <item name="colorSurface">#1B263B</item>
+        <item name="android:windowBackground">#0D1B2A</item>
+        <item name="android:statusBarColor">#0D1B2A</item>
+        <item name="android:navigationBarColor">#0D1B2A</item>
     </style>
 </resources>

@@ -9,6 +9,11 @@
     http://lampes.local/               -> petite page de commande (n'importe quel navigateur)
   Réponse : une ligne par lampe, ex. "L1:75".
 
+  SANS INTERNET : tout se passe dans la maison, Internet n'est pas nécessaire.
+  SANS BOX : si la box ne répond pas au démarrage, l'ESP32 crée son propre Wi-Fi
+  "BORA-Maison" (mot de passe bora1234) -> l'appli utilise alors l'adresse 192.168.4.1.
+  Pour revenir sur la box quand elle remarche : redémarrez l'ESP32 (bouton EN).
+
   Câblage : GPIO25 -> Salon, GPIO26 -> Balcon, GPIO27 -> Cuisine, GPIO14 -> Chambre
             (chaque sortie commande un MOSFET "logic level 3,3 V", ex. IRLB8721)
             GPIO13 -> alarme (buzzer actif via transistor, ou module relais -> sirène 12 V)
@@ -27,6 +32,9 @@ const char* NOM_RESEAU = "lampes";          // -> http://lampes.local
 // Adresse IP fixe (conseillé). Mettez IP_FIXE à false pour laisser la box choisir.
 const bool IP_FIXE = true;
 IPAddress ip(192, 168, 1, 50), passerelle(192, 168, 1, 1), masque(255, 255, 255, 0), dns(192, 168, 1, 1);
+// Sans box (ou box en panne) : l'ESP32 crée son propre Wi-Fi
+const char* AP_NOM = "BORA-Maison";
+const char* AP_MDP = "bora1234";               // 8 caractères minimum
 // ============================
 
 const char* NOMS[4] = {"Salon", "Balcon", "Cuisine", "Chambre"};
@@ -130,6 +138,16 @@ function a(o){fetch(`/alarme?on=${o}`).then(r=>r.text()).then(maj)}
 fetch("/etat").then(r=>r.text()).then(maj);
 </script></body></html>)HTML";
 
+void demarrerReseauBora() {
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_AP);
+  WiFi.softAP(AP_NOM, AP_MDP);
+  Serial.print("Box introuvable -> réseau Wi-Fi \"");
+  Serial.print(AP_NOM);
+  Serial.print("\" créé. Adresse : ");
+  Serial.println(WiFi.softAPIP());            // 192.168.4.1
+}
+
 void connecterWiFi() {
   WiFi.mode(WIFI_STA);
   if (IP_FIXE) WiFi.config(ip, passerelle, masque, dns);
@@ -140,7 +158,7 @@ void connecterWiFi() {
   if (WiFi.status() == WL_CONNECTED) {
     Serial.print("Connecté ! Adresse IP : "); Serial.println(WiFi.localIP());
   } else {
-    Serial.println("Échec Wi-Fi (vérifiez nom / mot de passe). Nouvel essai automatique.");
+    demarrerReseauBora();
   }
 }
 

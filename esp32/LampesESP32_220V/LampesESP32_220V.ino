@@ -7,6 +7,7 @@
 
   !!! DANGER 220 V : faites le câblage secteur par un électricien. !!!
 
+  Sans box : réseau Wi-Fi "BORA-Maison" (mot de passe bora1234), adresse 192.168.4.1.
   Même fonctionnement que la version LED : /set?l=1&v=75, /alarme?on=1, /etat.
   Alarme : buzzer actif ou relais de sirène sur GPIO 13.
 
@@ -25,6 +26,9 @@ const char* WIFI_MDP  = "MotDePasseWiFi";
 const char* NOM_RESEAU = "lampes";
 const bool IP_FIXE = true;
 IPAddress ip(192, 168, 1, 50), passerelle(192, 168, 1, 1), masque(255, 255, 255, 0), dns(192, 168, 1, 1);
+// Sans box (ou box en panne) : l'ESP32 crée son propre Wi-Fi
+const char* AP_NOM = "BORA-Maison";
+const char* AP_MDP = "bora1234";               // 8 caractères minimum
 // ============================
 
 #define ZERO_CROSS 33
@@ -101,6 +105,16 @@ void pageSet() {
   envoyer(etat());
 }
 
+void demarrerReseauBora() {
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_AP);
+  WiFi.softAP(AP_NOM, AP_MDP);
+  Serial.print("Box introuvable -> réseau Wi-Fi \"");
+  Serial.print(AP_NOM);
+  Serial.print("\" créé. Adresse : ");
+  Serial.println(WiFi.softAPIP());            // 192.168.4.1
+}
+
 void setup() {
   Serial.begin(115200);
   pinMode(PIN_ALARME, OUTPUT);
@@ -116,7 +130,11 @@ void setup() {
   if (IP_FIXE) WiFi.config(ip, passerelle, masque, dns);
   WiFi.begin(WIFI_NOM, WIFI_MDP);
   for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) { delay(500); Serial.print("."); }
-  Serial.print("\nAdresse IP : "); Serial.println(WiFi.localIP());
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.print("\nAdresse IP : "); Serial.println(WiFi.localIP());
+  } else {
+    demarrerReseauBora();
+  }
   if (MDNS.begin(NOM_RESEAU)) MDNS.addService("http", "tcp", 80);
 
   serveur.on("/", [] { serveur.send(200, "text/plain", "Lampes Maison 220V - utilisez l'application ou /set?l=1&v=50"); });

@@ -1,0 +1,37 @@
+name: Vérifier les programmes ESP32
+
+on:
+  push:
+    branches: [main]
+    paths: ["esp32/**", ".github/workflows/verifier-esp32.yml"]
+  workflow_dispatch:
+
+jobs:
+  led:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/compile-sketches@v1
+        with:
+          fqbn: esp32:esp32:esp32
+          platforms: |
+            - name: esp32:esp32
+              source-url: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          sketch-paths: |
+            - esp32/LampesESP32
+
+  version-220v:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/compile-sketches@v1
+        with:
+          fqbn: esp32:esp32:esp32
+          platforms: |
+            - name: esp32:esp32
+              version: 2.0.17
+              source-url: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          libraries: |
+            - source-url: https://github.com/RobotDynOfficial/RBDDimmer.git
+          sketch-paths: |
+            - esp32/LampesESP32_220V
