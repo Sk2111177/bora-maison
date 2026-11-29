@@ -77,18 +77,25 @@ Programme : `esp32/LampesESP32_220V/LampesESP32_220V.ino`
      Vous pouvez aussi dire juste « BORA » → il répond « Oui ? » → donnez l'ordre dans les 8 secondes.
 5. BORA **répond à voix haute** (« J'allume le salon », « Alarme déclenchée ! »…).
 
-| Vous dites | Résultat |
+BORA comprend **plusieurs façons de dire la même chose**. Exemples :
+
+| Vous dites (avec ou sans « BORA ») | Résultat |
 |---|---|
-| « BORA, allume toutes les lampes » ou « Allume toutes les lampes » | Les 4 lampes |
-| « BORA, allume la lampe du salon » | Salon allumé (au dernier niveau utilisé) |
-| « Éteins la cuisine » | Cuisine éteinte |
-| « BORA, baisse la luminosité de la chambre » | Chambre –25 % |
-| « Augmente le balcon » | Balcon +25 % |
-| « BORA, mets le salon à 30 % » / « Baisse la chambre à vingt pour cent » | Niveau exact |
-| « Cuisine à la moitié » / « Salon au maximum » | 50 % / 100 % |
-| « Allume le salon et la cuisine » | Plusieurs pièces à la fois |
-| « **BORA, fais sonner l'alarme** » / « Déclenche la sirène » | Alarme en marche |
-| « **BORA, arrête l'alarme** » / « Coupe l'alarme » / « Stop alarme » | Alarme arrêtée |
+| « Allume le salon » · « Mets la lumière au salon » · « Allume la lampe du salon » · « Allume au salon » · « Éclaire le salon » · « Lumière au salon » · « Il fait noir dans le salon » | Salon allumé |
+| « Le salon » (juste la pièce) | Allume le salon s'il est éteint, l'éteint s'il est allumé |
+| « Éteins la cuisine » · « Coupe la lumière de la cuisine » · « Ferme la lampe de la cuisine » · « Je ne veux plus de lumière dans la cuisine » | Cuisine éteinte |
+| « Allume tout » · « Éteins toutes les lumières » | Les 4 lampes |
+| « Allume tout **sauf** la chambre » | Salon, balcon, cuisine |
+| « Baisse un peu le salon » · « C'est trop fort dans le salon » | Salon –25 % |
+| « Plus de lumière dans la chambre » · « Il fait trop sombre dans la chambre » | Chambre +25 % |
+| « Mets la chambre à 30 % » · « Cuisine à la moitié » · « Salon au max » · « Chambre en veilleuse » | Niveau précis |
+| « Allume la lumière » (sans dire la pièce) | BORA demande : « Quelle lampe dois-je allumer ? » → répondez « le salon », « tout »… |
+| « Allume le salon » … puis « **Et la cuisine aussi** » | BORA refait le même ordre pour la cuisine |
+| « Qu'est-ce qui est allumé ? » · « Est-ce que la cuisine est allumée ? » | BORA vous répond |
+| « Bonne nuit » · « Je pars » | Éteint tout |
+| « Je suis rentré » | Allume le salon |
+| « Fais sonner l'alarme » / « Arrête l'alarme » | Alarme |
+| « Bonjour » · « Merci » · « Quelle heure est-il ? » · « Qui es-tu ? » · « Que sais-tu faire ? » | Petite conversation |
 
 La voix utilise l'application **Google** du téléphone (déjà présente sur la plupart des Android).
 Pour la reconnaissance hors-ligne : *Paramètres Google > Voix > Reconnaissance vocale hors connexion > Français*.

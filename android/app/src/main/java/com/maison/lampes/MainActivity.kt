@@ -170,7 +170,7 @@ class MainActivity : AppCompatActivity() {
                 tts?.language = Locale.FRANCE
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) {}
-                    override fun onDone(id: String?) { ui.post { speaking = false; listenIfNeeded() } }
+                    override fun onDone(id: String?) { ui.post { speaking = false; maybeRelaunchPopup(); listenIfNeeded() } }
                     @Deprecated("Deprecated in Java")
                     override fun onError(id: String?) { ui.post { speaking = false; listenIfNeeded() } }
                 })
@@ -365,40 +365,146 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ---------- Traitement d'une phrase ----------
+    /** Question en attente (« Dans quelle pièce ? ») et ses limites de temps. */
+    private var pendingAsk: VoiceCommand.Ask? = null
+    private var askUntil = 0L
+    /** Pendant quelques secondes après un ordre, « et la cuisine aussi » est accepté sans « BORA ». */
+    private var followUntil = 0L
+    private var lastAction: Action? = null
+    private var lastLevel: Int? = null
+    /** En mode bouton : relancer l'écoute après la question de BORA. */
+    private var relaunchPopup = false
+
+    private fun now() = SystemClock.elapsedRealtime()
+
     private fun handleResults(results: List<String>, requireWakeWord: Boolean) {
         val first = results.first()
-        val awaiting = SystemClock.elapsedRealtime() < awaitingUntil
         val woken = results.any { VoiceParser.hasWakeWord(it) }
+        val awaiting = now() < awaitingUntil
+        val asking = pendingAsk != null && now() < askUntil
+        val following = now() < followUntil
 
         // En mains libres, on ignore les conversations qui ne s'adressent pas à BORA
-        if (requireWakeWord && !woken && !awaiting) return
+        if (requireWakeWord && !woken && !awaiting && !asking && !following) return
 
         // « BORA » tout seul -> BORA répond « Oui ? » et attend l'ordre
         if (results.any { VoiceParser.isOnlyWakeWord(it) }) {
             txtHeard.text = "« $first »"
-            awaitingUntil = SystemClock.elapsedRealtime() + 8000
+            awaitingUntil = now() + 8000
             say("Oui ?")
             return
         }
 
+        // Réponse à « Dans quelle pièce ? »
+        if (asking) {
+            val lamps = results.map { VoiceParser.lampsIn(it) }.firstOrNull { it.isNotEmpty() }
+            if (lamps != null) {
+                val ask = pendingAsk!!
+                pendingAsk = null
+                txtHeard.text = "« $first »"
+                run(VoiceParser.build(ask.action, lamps, ask.level))
+                return
+            }
+        }
+
         val match = results.asSequence().map { it to VoiceParser.parse(it) }.firstOrNull { it.second != null }
-        if (match == null) {
-            txtHeard.text = "« $first » — commande non comprise"
-            say("Désolé, je n'ai pas compris.")
+        val cmd = match?.second
+
+        // Sans « BORA », dans les secondes qui suivent un ordre : seulement « et … aussi »
+        val freeSpeech = requireWakeWord && !woken && !awaiting && !asking
+        if (freeSpeech && !(cmd is VoiceCommand.Toggle && cmd.followUp)) return
+
+        if (cmd == null) {
+            txtHeard.text = "« $first » — je n'ai pas compris"
+            say(if (asking) "Je n'ai pas compris la pièce. Dites par exemple : le salon, ou tout."
+                else "Désolé, je n'ai pas compris. Dites par exemple : allume le salon.")
+            if (asking) { askUntil = now() + 20000; relaunchPopup = !requireWakeWord }
             return
         }
+        pendingAsk = null
         awaitingUntil = 0
         txtHeard.text = "« ${match.first} »"
-        val cmd = match.second!!
-        execute(cmd)
-        say(reply(cmd))
+        run(cmd, popupMode = !requireWakeWord)
+    }
+
+    /** Exécute une commande comprise et fait répondre BORA. */
+    private fun run(cmd: VoiceCommand, popupMode: Boolean = false) {
+        when (cmd) {
+            is VoiceCommand.Ask -> {
+                pendingAsk = cmd
+                askUntil = now() + 20000
+                relaunchPopup = popupMode
+                say(when (cmd.action) {
+                    Action.ON -> "Quelle lampe dois-je allumer ?"
+                    Action.OFF -> "Quelle lampe dois-je éteindre ?"
+                    Action.LOWER -> "Dans quelle pièce dois-je baisser la lumière ?"
+                    Action.RAISE -> "Dans quelle pièce dois-je augmenter la lumière ?"
+                    Action.SET -> "Pour quelle pièce ?"
+                })
+            }
+            is VoiceCommand.Status -> say(statusText(cmd.lamps))
+            is VoiceCommand.Chat -> {
+                cmd.then?.let { execute(it); remember(it) }
+                say(cmd.reply)
+            }
+            is VoiceCommand.Toggle -> {
+                val resolved = if (cmd.followUp && lastAction != null) {
+                    VoiceParser.build(lastAction!!, cmd.lamps, lastLevel)
+                } else if (cmd.lamps.all { levels[it] > 0 }) {
+                    VoiceCommand.Off(cmd.lamps)
+                } else {
+                    VoiceCommand.On(cmd.lamps)
+                }
+                run(resolved, popupMode)
+            }
+            else -> {
+                execute(cmd)
+                remember(cmd)
+                followUntil = now() + 7000
+                say(reply(cmd))
+            }
+        }
+    }
+
+    private fun remember(cmd: VoiceCommand) {
+        when (cmd) {
+            is VoiceCommand.On -> { lastAction = Action.ON; lastLevel = null }
+            is VoiceCommand.Off -> { lastAction = Action.OFF; lastLevel = null }
+            is VoiceCommand.SetLevel -> { lastAction = Action.SET; lastLevel = cmd.level }
+            is VoiceCommand.Change -> { lastAction = if (cmd.delta < 0) Action.LOWER else Action.RAISE; lastLevel = null }
+            else -> {}
+        }
+    }
+
+    private fun statusText(lamps: List<Int>): String {
+        val on = lamps.filter { levels[it] > 0 }
+        val txt = when {
+            lamps.size == 1 && on.isEmpty() ->
+                withArticle[lamps[0]].replaceFirstChar { it.uppercase() } + (if (lamps[0] >= 2) " est éteinte." else " est éteint.")
+            lamps.size == 1 ->
+                withArticle[lamps[0]].replaceFirstChar { it.uppercase() } +
+                    (if (lamps[0] >= 2) " est allumée" else " est allumé") + " à ${levels[lamps[0]]} pour cent."
+            on.isEmpty() -> "Toutes les lampes sont éteintes."
+            on.size == lamps.size && lamps.size == 4 -> "Toutes les lampes sont allumées."
+            else -> "Allumé : " + on.joinToString(", ") { "${withArticle[it]} à ${levels[it]} pour cent" } +
+                (if (on.size < lamps.size) ". Le reste est éteint." else ".")
+        }
+        return txt + if (alarmOn) " Attention, l'alarme sonne." else ""
     }
 
     private fun say(text: String) {
-        if (!ttsReady) return
+        if (!ttsReady) { maybeRelaunchPopup(); return }
         speaking = true
         stopListening()   // BORA ne doit pas s'écouter parler
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "bora")
+    }
+
+    /** Après « Dans quelle pièce ? » (mode bouton), on rouvre le micro automatiquement. */
+    private fun maybeRelaunchPopup() {
+        if (relaunchPopup && resumed) {
+            relaunchPopup = false
+            startVoicePopup()
+        }
     }
 
     private fun lampsText(lamps: List<Int>): String = when {
@@ -414,6 +520,7 @@ class MainActivity : AppCompatActivity() {
         is VoiceCommand.Change ->
             (if (cmd.delta < 0) "Je baisse " else "J'augmente ") + "la lumière : ${lampsText(cmd.lamps)}."
         is VoiceCommand.Alarm -> if (cmd.on) "Alarme déclenchée !" else "Alarme arrêtée."
+        else -> "D'accord."
     }
 
     // ---------- Logique des lampes et de l'alarme ----------
@@ -428,6 +535,7 @@ class MainActivity : AppCompatActivity() {
                 val min = if (cmd.delta < 0 && levels[i] > 0) 10 else 0
                 setLevel(i, (levels[i] + cmd.delta).coerceIn(min, 100))
             }
+            else -> {}
         }
     }
 
