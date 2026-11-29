@@ -24,11 +24,15 @@ jobs:
         run: |
           arduino-cli compile --fqbn arduino:avr:uno --output-dir sortie arduino/BORA_Proteus
           cp sortie/BORA_Proteus.ino.hex BORA_Proteus.hex
+          arduino-cli compile --fqbn arduino:avr:uno --output-dir sortie2 arduino/BORA_Proteus_Simple
+          cp sortie2/BORA_Proteus_Simple.ino.hex BORA_Proteus_Simple.hex
       - name: Publier le fichier HEX
         uses: softprops/action-gh-release@v2
         with:
           tag_name: proteus-hex
           name: BORA — fichier HEX pour Proteus (Arduino UNO)
-          body: Chargez BORA_Proteus.hex dans l'ATmega328P / Arduino UNO de Proteus (horloge 16 MHz).
-          files: BORA_Proteus.hex
+          body: BORA_Proteus_Simple.hex = version simple (sans LCD). BORA_Proteus.hex = version complète avec LCD. Chargez le fichier dans l'ATmega328P / Arduino UNO de Proteus (horloge 16 MHz).
+          files: |
+            BORA_Proteus.hex
+            BORA_Proteus_Simple.hex
           make_latest: false
