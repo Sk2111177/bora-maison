@@ -20,14 +20,15 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Couleurs de l'appli (style écran de trading). */
+/** Couleurs de l'appli. Fond, cartes et couleur principale changent selon le thème choisi. */
 object C {
-    const val BG = 0xFF0B1220.toInt()
-    const val CARD = 0xFF131C2E.toInt()
-    const val CARD2 = 0xFF1A2438.toInt()
-    const val GRID = 0xFF24304A.toInt()
-    const val TEXT = 0xFFE6EDF7.toInt()
-    const val MUTED = 0xFF8A99B3.toInt()
+    var BG = 0xFF0E0E0E.toInt()
+    var CARD = 0xFF1A1A1A.toInt()
+    var CARD2 = 0xFF262626.toInt()
+    var GRID = 0xFF353535.toInt()
+    var ACCENT = 0xFFFFC107.toInt()
+    const val TEXT = 0xFFEDEDED.toInt()
+    const val MUTED = 0xFF9A9A9A.toInt()
     const val GREEN = 0xFF26A69A.toInt()
     const val RED = 0xFFEF5350.toInt()
     const val BLUE = 0xFF42A5F5.toInt()
@@ -42,6 +43,35 @@ object C {
     )
 }
 
+/** Thèmes de couleurs proposés (menu ⋮ > Couleurs). */
+data class Palette(
+    val key: String, val name: String, val style: Int,
+    val bg: Int, val card: Int, val card2: Int, val grid: Int, val accent: Int
+)
+
+object Palettes {
+    val all = listOf(
+        Palette("or", "Noir et or (HVN)", R.style.Theme_Budget_Or,
+            0xFF0E0E0E.toInt(), 0xFF1A1A1A.toInt(), 0xFF262626.toInt(), 0xFF353535.toInt(), 0xFFFFC107.toInt()),
+        Palette("nuit", "Bleu nuit (Forex)", R.style.Theme_Budget,
+            0xFF0B1220.toInt(), 0xFF131C2E.toInt(), 0xFF1A2438.toInt(), 0xFF24304A.toInt(), 0xFF26A69A.toInt()),
+        Palette("foret", "Vert forêt", R.style.Theme_Budget_Foret,
+            0xFF0B1A12.toInt(), 0xFF12261B.toInt(), 0xFF1A3324.toInt(), 0xFF25432F.toInt(), 0xFF66BB6A.toInt()),
+        Palette("violet", "Violet royal", R.style.Theme_Budget_Violet,
+            0xFF140F24.toInt(), 0xFF1E1733.toInt(), 0xFF271F42.toInt(), 0xFF362C57.toInt(), 0xFFB388FF.toInt()),
+        Palette("bordeaux", "Bordeaux", R.style.Theme_Budget_Bordeaux,
+            0xFF1A0C10.toInt(), 0xFF26131A.toInt(), 0xFF321A22.toInt(), 0xFF47262F.toInt(), 0xFFFF8A80.toInt()),
+        Palette("ocean", "Bleu océan", R.style.Theme_Budget_Ocean,
+            0xFF071822.toInt(), 0xFF0E2533.toInt(), 0xFF143143.toInt(), 0xFF1E4258.toInt(), 0xFF4FC3F7.toInt())
+    )
+
+    fun get(key: String): Palette = all.firstOrNull { it.key == key } ?: all[0]
+
+    fun apply(p: Palette) {
+        C.BG = p.bg; C.CARD = p.card; C.CARD2 = p.card2; C.GRID = p.grid; C.ACCENT = p.accent
+    }
+}
+
 object Fmt {
     private val FR = Locale.FRENCH
     private val num = DecimalFormat("#,##0.##", DecimalFormatSymbols(FR).apply { groupingSeparator = ' ' })
@@ -54,6 +84,12 @@ object Fmt {
     fun money(v: Double): String = num.format(v) + " " + Store.currency
     fun signed(v: Double): String = (if (v > 0) "+" else if (v < 0) "−" else "") + money(abs(v))
     fun number(v: Double): String = num.format(v)
+
+    /** Montant en dollars : 25,5 $ */
+    fun usd(v: Double): String = num.format(Math.round(v * 100) / 100.0) + " $"
+
+    /** Équivalent en dollars d'un montant en monnaie locale, au taux actuel. */
+    fun toUsd(v: Double): String = usd(v / Store.rate)
 
     /** 1 250 000 -> "1,3M" ; 25 000 -> "25k" */
     fun compact(v: Double): String {

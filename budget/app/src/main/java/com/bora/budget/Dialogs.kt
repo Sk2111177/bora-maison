@@ -12,6 +12,7 @@ import android.widget.Spinner
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
+import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.time.LocalDate
 import java.time.YearMonth
@@ -50,15 +51,18 @@ object Dialogs {
         field(hint, v?.let { Fmt.number(it).replace(" ", "").replace(',', '.') } ?: "",
             InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
 
-    private fun parseAmount(e: EditText): Double? =
+    fun parseAmount(e: EditText): Double? =
         e.text.toString().replace(" ", "").replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }
 
     private fun MainActivity.small(text: String) = label(text, 12f, C.MUTED).apply { setPadding(0, dp(10), 0, 0) }
 
     /** Petits boutons de montants rapides (+1 000, +5 000…). */
-    private fun MainActivity.quickAmounts(target: EditText): View {
+    private val QUICK_LOCAL = listOf(1000.0, 5000.0, 10000.0, 20000.0, 50000.0, 100000.0)
+    private val QUICK_USD = listOf(1.0, 5.0, 10.0, 20.0, 50.0, 100.0)
+
+    private fun MainActivity.quickAmounts(target: EditText, values: List<Double> = QUICK_LOCAL): View {
         val g = ChipGroup(this).apply { isSingleLine = true }
-        listOf(500.0, 1000.0, 5000.0, 10000.0, 25000.0).forEach { v ->
+        values.forEach { v ->
             g.addView(Chip(this).apply {
                 text = "+" + Fmt.number(v)
                 setOnClickListener {
@@ -69,6 +73,133 @@ object Dialogs {
             })
         }
         return android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(g) }
+    }
+
+    /** Champ montant avec choix de la monnaie (FC ou $) et conversion automatique au taux du jour. */
+    private class MoneyInput(val field: EditText, private val usdMode: () -> Boolean, private val existingFc: Double?, private val existingUsd: Double) {
+        val isUsd: Boolean get() = usdMode()
+        /** Montant saisi, dans la monnaie choisie. */
+        val typed: Double? get() = Dialogs.parseAmount(field)
+        /** Montant en monnaie locale (converti si saisi en $). */
+        val local: Double?
+            get() {
+                val v = typed ?: return null
+                if (!isUsd) return v
+                // Même montant en $ qu'avant : on garde la conversion d'origine (ancien taux)
+                if (existingFc != null && existingUsd > 0 && v == existingUsd) return existingFc
+                return v * Store.rate
+            }
+        val usd: Double get() = if (isUsd) typed ?: 0.0 else 0.0
+    }
+
+    private fun MainActivity.moneyInput(box: android.widget.LinearLayout, existingFc: Double?, existingUsd: Double): MoneyInput {
+        var usdMode = existingUsd > 0
+        val chips = ChipGroup(this).apply { isSingleSelection = true; isSelectionRequired = true }
+        val local = Chip(this).apply { id = View.generateViewId(); text = Store.currency; isCheckable = true; isChecked = !usdMode }
+        val dollar = Chip(this).apply { id = View.generateViewId(); text = "$ Dollar"; isCheckable = true; isChecked = usdMode }
+        chips.addView(local); chips.addView(dollar)
+        val head = hbox()
+        head.addView(chips, lp(0, WRAP, 1f))
+        val rateBtn = textButton("1 $ = ${Fmt.number(Store.rate)} ${Store.currency}") {}
+        rateBtn.textSize = 12f
+        head.addView(rateBtn)
+        box.addView(head)
+
+        val amount = amountField("", if (usdMode) existingUsd else existingFc)
+        box.addView(amount)
+        val conv = label("", 13f, C.ACCENT, true)
+        box.addView(conv)
+        val quick = android.widget.FrameLayout(this)
+        box.addView(quick)
+
+        fun update() {
+            amount.hint = if (usdMode) "Montant en dollars ($)" else "Montant (${Store.currency})"
+            rateBtn.text = "1 $ = ${Fmt.number(Store.rate)} ${Store.currency}"
+            val v = parseAmount(amount)
+            conv.text = when {
+                v == null -> ""
+                usdMode -> "= " + Fmt.money(v * Store.rate)
+                else -> "≈ " + Fmt.toUsd(v)
+            }
+        }
+        fun rebuildQuick() {
+            quick.removeAllViews()
+            quick.addView(quickAmounts(amount, if (usdMode) QUICK_USD else QUICK_LOCAL))
+        }
+        chips.setOnCheckedStateChangeListener { _, ids ->
+            val nowUsd = ids.firstOrNull() == dollar.id
+            if (nowUsd == usdMode) return@setOnCheckedStateChangeListener
+            // On convertit le montant déjà tapé dans l'autre monnaie
+            parseAmount(amount)?.let { v ->
+                val c = if (nowUsd) v / Store.rate else v * Store.rate
+                amount.setText(Fmt.number(Math.round(c * 100) / 100.0).replace(" ", "").replace(',', '.'))
+            }
+            usdMode = nowUsd
+            rebuildQuick(); update()
+        }
+        rateBtn.setOnClickListener { rate(this) { update() } }
+        amount.doAfterTextChanged { update() }
+        rebuildQuick(); update()
+        return MoneyInput(amount, { usdMode }, existingFc, existingUsd)
+    }
+
+    // ------------------------------------------------------------------ Taux du dollar
+    fun rate(act: MainActivity, onDone: (() -> Unit)? = null): Unit = with(act) {
+        val box = vbox(20)
+        box.addView(label("Combien de ${Store.currency} pour 1 dollar ?", 14f))
+        val f = amountField("Taux (ex. : 2400)", Store.rate)
+        box.addView(f)
+        Store.rateDate?.let { box.addView(label("Dernière mise à jour : " + Fmt.day(it), 12f, C.MUTED)) }
+        box.addView(label("Les opérations déjà saisies en $ gardent le taux du jour où elles ont été notées.", 11f, C.MUTED)
+            .apply { setPadding(0, dp(8), 0, 0) })
+        val dlg = MaterialAlertDialogBuilder(this)
+            .setTitle("💱 Taux du dollar")
+            .setView(box)
+            .setPositiveButton("Enregistrer", null)
+            .setNegativeButton("Annuler", null)
+            .show()
+        dlg.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            val v = parseAmount(f)
+            if (v == null) { f.error = "Entrez un taux"; return@setOnClickListener }
+            Store.rate = v; Store.rateDate = LocalDate.now(); Store.save()
+            dlg.dismiss()
+            onDone?.invoke()
+            refresh()
+            snack("💱 Nouveau taux : 1 $ = ${Fmt.number(v)} ${Store.currency}")
+        }
+    }
+
+    // ------------------------------------------------------------------ Couleurs
+    fun colors(act: MainActivity): Unit = with(act) {
+        val box = vbox(16)
+        var dlg: androidx.appcompat.app.AlertDialog? = null
+        Palettes.all.forEach { p ->
+            val row = hbox()
+            row.setPadding(dp(8), dp(12), dp(8), dp(12))
+            listOf(p.bg, p.card, p.accent, C.GREEN, C.RED).forEach { col ->
+                row.addView(View(this).apply {
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        shape = android.graphics.drawable.GradientDrawable.OVAL
+                        setColor(col); setStroke(dp(1), 0xFF555555.toInt())
+                    }
+                }, lp(dp(22), dp(22)).apply { rightMargin = dp(6) })
+            }
+            row.addView(label(p.name, 15f, C.TEXT, p.key == Store.theme).apply { setPadding(dp(8), 0, 0, 0) }, lp(0, WRAP, 1f))
+            if (p.key == Store.theme) row.addView(label("✓", 18f, C.ACCENT, true))
+            row.setOnClickListener {
+                dlg?.dismiss()
+                if (p.key != Store.theme) {
+                    Store.theme = p.key; Store.save()
+                    recreate()   // relance l'écran avec les nouvelles couleurs
+                }
+            }
+            box.addView(row)
+        }
+        dlg = MaterialAlertDialogBuilder(this)
+            .setTitle("🎨 Couleurs de l'appli")
+            .setView(scroll(box))
+            .setNegativeButton("Fermer", null)
+            .show()
     }
 
     // ------------------------------------------------------------------ Opération
@@ -95,9 +226,8 @@ object Dialogs {
         }
         box.addView(chips)
 
-        val amount = amountField("Montant (${Store.currency})", existing?.amount)
-        box.addView(amount)
-        box.addView(quickAmounts(amount))
+        val money = moneyInput(box, existing?.amount, existing?.usd ?: 0.0)
+        val amount = money.field
 
         box.addView(small("Catégorie"))
         var category = spinner(kind.categories, existing?.category ?: if (presetGoal != null) "Projet" else null)
@@ -152,14 +282,14 @@ object Dialogs {
         val dlg = b.show()
 
         dlg.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-            val v = parseAmount(amount)
+            val v = money.local
             if (v == null) { amount.error = "Entrez un montant"; return@setOnClickListener }
             val goalId = if (kind == Kind.EPARGNE && goalSpin.selectedItemPosition > 0)
                 Store.goals[goalSpin.selectedItemPosition - 1].id else 0L
             val rawNote = note.text.toString().trim()
             val repeating = existing == null && repeatBox.isChecked
             val t = Transaction(existing?.id ?: Store.newId(), kind, category.selectedItem as String, v, date,
-                person.selectedItem as String, if (repeating) "$rawNote 🔁".trim() else rawNote, goalId)
+                person.selectedItem as String, if (repeating) "$rawNote 🔁".trim() else rawNote, goalId, money.usd)
             Store.upsert(t)
             if (repeating) {
                 Store.upsert(Recurring(Store.newId(), t.kind, t.category, t.amount, t.person, rawNote,
@@ -361,8 +491,8 @@ object Dialogs {
                 (Store.people + Store.friendNames() + Store.debts.map { it.person }).distinct().sorted()))
         }
         box.addView(person)
-        val amount = amountField("Montant (${Store.currency})", existing?.amount)
-        box.addView(amount)
+        val money = moneyInput(box, existing?.amount, existing?.usd ?: 0.0)
+        val amount = money.field
         val dateBtn = outlinedButton("📅  Le " + Fmt.day(date)) {}
         dateBtn.setOnClickListener { pickDate(date) { date = it; dateBtn.text = "📅  Le " + Fmt.day(it) } }
         box.addView(dateBtn, lp().apply { topMargin = dp(10) })
@@ -385,10 +515,10 @@ object Dialogs {
         val dlg = b.show()
         dlg.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
             val p = person.text.toString().trim()
-            val v = parseAmount(amount)
+            val v = money.local
             if (p.isEmpty()) { person.error = "Avec qui ?"; return@setOnClickListener }
             if (v == null) { amount.error = "Entrez un montant"; return@setOnClickListener }
-            Store.upsert(Debt(existing?.id ?: Store.newId(), p, v, theyOweMe, date, due, note.text.toString().trim(), settled.isChecked))
+            Store.upsert(Debt(existing?.id ?: Store.newId(), p, v, theyOweMe, date, due, note.text.toString().trim(), settled.isChecked, money.usd))
             dlg.dismiss(); refresh()
         }
         if (existing != null) dlg.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
@@ -425,8 +555,9 @@ object Dialogs {
     fun settings(act: MainActivity): Unit = with(act) {
         val box = vbox(20)
         box.addView(label("Monnaie", 12f, C.MUTED))
-        val cur = field("FCFA, €, \$, GNF…", Store.currency)
+        val cur = field("FC, FCFA, €…", Store.currency)
         box.addView(cur)
+        box.addView(outlinedButton("💱 Taux du dollar : 1 $ = ${Fmt.number(Store.rate)} ${Store.currency}") { rate(this) })
         box.addView(small("Personnes à charge / pour qui je dépense"))
         box.addView(label("Une personne par ligne (ex. : Maman, Junior, Petit frère)", 11f, C.MUTED))
         val people = EditText(this).apply {
@@ -439,7 +570,7 @@ object Dialogs {
             .setTitle("Paramètres")
             .setView(scroll(box))
             .setPositiveButton("Enregistrer") { _, _ ->
-                Store.currency = cur.text.toString().trim().ifEmpty { "FCFA" }
+                Store.currency = cur.text.toString().trim().ifEmpty { "FC" }
                 Store.people.clear()
                 Store.people.addAll(
                     people.text.toString().lines().map { it.trim() }

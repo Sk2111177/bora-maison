@@ -14,4 +14,79 @@
         <item name="android:statusBarColor">#0B1220</item>
         <item name="android:navigationBarColor">#131C2E</item>
     </style>
+
+    <style name="Theme.Budget.Or" parent="Theme.Budget">
+        <item name="colorPrimary">#FFC107</item>
+        <item name="colorOnPrimary">#1A1400</item>
+        <item name="colorPrimaryContainer">#4A3800</item>
+        <item name="colorOnPrimaryContainer">#FFE08A</item>
+        <item name="colorSecondaryContainer">#3A3220</item>
+        <item name="colorOnSecondaryContainer">#FFF3D0</item>
+        <item name="colorSurface">#1A1A1A</item>
+        <item name="colorSurfaceContainer">#1A1A1A</item>
+        <item name="colorSurfaceContainerHigh">#262626</item>
+        <item name="android:windowBackground">#0E0E0E</item>
+        <item name="android:statusBarColor">#0E0E0E</item>
+        <item name="android:navigationBarColor">#1A1A1A</item>
+    </style>
+
+    <style name="Theme.Budget.Foret" parent="Theme.Budget">
+        <item name="colorPrimary">#66BB6A</item>
+        <item name="colorOnPrimary">#0A2410</item>
+        <item name="colorPrimaryContainer">#1E4D25</item>
+        <item name="colorOnPrimaryContainer">#C8F5CB</item>
+        <item name="colorSecondaryContainer">#1F3D29</item>
+        <item name="colorOnSecondaryContainer">#DDF5E2</item>
+        <item name="colorSurface">#12261B</item>
+        <item name="colorSurfaceContainer">#12261B</item>
+        <item name="colorSurfaceContainerHigh">#1A3324</item>
+        <item name="android:windowBackground">#0B1A12</item>
+        <item name="android:statusBarColor">#0B1A12</item>
+        <item name="android:navigationBarColor">#12261B</item>
+    </style>
+
+    <style name="Theme.Budget.Violet" parent="Theme.Budget">
+        <item name="colorPrimary">#B388FF</item>
+        <item name="colorOnPrimary">#1F0A45</item>
+        <item name="colorPrimaryContainer">#3D2A70</item>
+        <item name="colorOnPrimaryContainer">#E8DCFF</item>
+        <item name="colorSecondaryContainer">#33284F</item>
+        <item name="colorOnSecondaryContainer">#EDE5FF</item>
+        <item name="colorSurface">#1E1733</item>
+        <item name="colorSurfaceContainer">#1E1733</item>
+        <item name="colorSurfaceContainerHigh">#271F42</item>
+        <item name="android:windowBackground">#140F24</item>
+        <item name="android:statusBarColor">#140F24</item>
+        <item name="android:navigationBarColor">#1E1733</item>
+    </style>
+
+    <style name="Theme.Budget.Bordeaux" parent="Theme.Budget">
+        <item name="colorPrimary">#FF8A80</item>
+        <item name="colorOnPrimary">#3D0A08</item>
+        <item name="colorPrimaryContainer">#6B1F1B</item>
+        <item name="colorOnPrimaryContainer">#FFDAD6</item>
+        <item name="colorSecondaryContainer">#45242C</item>
+        <item name="colorOnSecondaryContainer">#FFE3E6</item>
+        <item name="colorSurface">#26131A</item>
+        <item name="colorSurfaceContainer">#26131A</item>
+        <item name="colorSurfaceContainerHigh">#321A22</item>
+        <item name="android:windowBackground">#1A0C10</item>
+        <item name="android:statusBarColor">#1A0C10</item>
+        <item name="android:navigationBarColor">#26131A</item>
+    </style>
+
+    <style name="Theme.Budget.Ocean" parent="Theme.Budget">
+        <item name="colorPrimary">#4FC3F7</item>
+        <item name="colorOnPrimary">#00283A</item>
+        <item name="colorPrimaryContainer">#0D4A66</item>
+        <item name="colorOnPrimaryContainer">#CDEFFF</item>
+        <item name="colorSecondaryContainer">#1B3A4D</item>
+        <item name="colorOnSecondaryContainer">#DDF2FF</item>
+        <item name="colorSurface">#0E2533</item>
+        <item name="colorSurfaceContainer">#0E2533</item>
+        <item name="colorSurfaceContainerHigh">#143143</item>
+        <item name="android:windowBackground">#071822</item>
+        <item name="android:statusBarColor">#071822</item>
+        <item name="android:navigationBarColor">#0E2533</item>
+    </style>
 </resources>

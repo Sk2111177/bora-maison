@@ -1,4 +1,4 @@
-name: Construire l'APK BORA Budget
+name: Construire l'APK HVN GESTION
 
 on:
   push:
@@ -34,19 +34,19 @@ jobs:
         run: gradle assembleDebug --stacktrace
 
       - name: Renommer l'APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk ../BORA-Budget.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk ../HVN-GESTION.apk
 
       - name: Garder l'APK (onglet Actions)
         uses: actions/upload-artifact@v4
         with:
-          name: BORA-Budget-apk
-          path: BORA-Budget.apk
+          name: HVN-GESTION-apk
+          path: HVN-GESTION.apk
 
       - name: Publier l'APK (lien de téléchargement direct)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: budget-apk
-          name: BORA Budget — dernière version
-          body: Téléchargez BORA-Budget.apk sur votre téléphone Android et ouvrez-le pour l'installer (autorisez « sources inconnues » si demandé).
-          files: BORA-Budget.apk
+          name: HVN GESTION — dernière version
+          body: Téléchargez HVN-GESTION.apk sur votre téléphone Android et ouvrez-le pour l'installer (autorisez « sources inconnues » si demandé).
+          files: HVN-GESTION.apk
           make_latest: false

@@ -34,6 +34,7 @@ fun MainActivity.transactionRow(t: Transaction, showDate: Boolean = false, withY
     mid.addView(label(t.category, 15f, C.TEXT, true))
     val sub = buildList {
         if (showDate) add(if (withYear) Fmt.dateYear(t.date) else Fmt.shortDay(t.date))
+        if (t.usd > 0) add("💵 " + Fmt.usd(t.usd))
         if (t.person != ME) add("pour ${t.person}")
         if (t.note.isNotEmpty()) add(t.note)
     }.joinToString(" · ")
@@ -81,8 +82,10 @@ fun MainActivity.homeScreen(): View {
     val big = vbox()
     big.addView(label("Reste du mois (revenus − sorties)", 13f, C.MUTED))
     big.addView(label(Fmt.signed(net), 30f, if (net >= 0) C.GREEN else C.RED, true))
+    big.addView(label("≈ " + (if (net < 0) "−" else "") + Fmt.toUsd(kotlin.math.abs(net)), 14f, C.MUTED))
     val endOfMonth = ym.atEndOfMonth()
-    big.addView(label("💵 Argent disponible au total : " + Fmt.money(Store.balanceAt(endOfMonth)), 13f, C.TEXT))
+    val available = Store.balanceAt(endOfMonth)
+    big.addView(label("💵 Argent disponible au total : " + Fmt.money(available) + "  (≈ " + Fmt.toUsd(available) + ")", 13f, C.TEXT))
     big.addView(label("🐷 Épargne accumulée : " + Fmt.money(Store.savingsAt(endOfMonth)), 13f, C.BLUE))
 
     val lastDay = if (ym == YearMonth.now()) LocalDate.now().dayOfMonth else ym.lengthOfMonth()
@@ -112,6 +115,9 @@ fun MainActivity.homeScreen(): View {
                 (if (pending != 0.0) " · automatiques à venir ${Fmt.signed(pending)}" else ""), 11f, C.MUTED))
         }
     }
+    big.addView(textButton("💱 1 $ = ${Fmt.number(Store.rate)} ${Store.currency} · convertir") {
+        openPage(MainActivity.M_CONVERT)
+    }.apply { setTextColor(C.ACCENT); textSize = 12f })
     root.addView(card(big))
 
     // --- 4 tuiles : revenus, dépenses, épargne, dons
@@ -121,6 +127,7 @@ fun MainActivity.homeScreen(): View {
             val tile = vbox()
             tile.addView(label(k.plural, 12f, C.MUTED))
             tile.addView(label(Fmt.money(tot[k] ?: 0.0), 17f, k.color, true))
+            tile.addView(label("≈ " + Fmt.toUsd(tot[k] ?: 0.0), 11f, C.MUTED))
             tile.addView(label("+ ajouter", 12f, C.MUTED).apply { setPadding(0, dp(4), 0, 0) })
             val c = card(tile, 12)
             c.layoutParams = lp(0, WRAP, 1f).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) }
@@ -406,7 +413,7 @@ fun MainActivity.planningScreen(): View {
         { planningDay = today; refresh() }))
     if (day != today) {
         root.addView(textButton("↩ Revenir à aujourd'hui") { planningDay = today; refresh() }.apply {
-            setTextColor(C.GREEN)
+            setTextColor(C.ACCENT)
         }, lp(WRAP, WRAP).apply { gravity = Gravity.CENTER_HORIZONTAL })
     }
 
@@ -416,7 +423,7 @@ fun MainActivity.planningScreen(): View {
     head.addView(label(if (tasks.isEmpty()) "Aucune tâche prévue" else "$done / ${tasks.size} tâches faites", 15f, C.TEXT, true))
     head.addView(LinearProgressIndicator(this).apply {
         max = kotlin.math.max(1, tasks.size); progress = done
-        setIndicatorColor(C.GREEN); trackColor = C.GRID
+        setIndicatorColor(C.ACCENT); trackColor = C.GRID
         trackCornerRadius = dp(4); trackThickness = dp(8)
     }, lp().apply { topMargin = dp(8) })
     if (tasks.isNotEmpty() && done == tasks.size) head.addView(label("🎉 Bravo, journée terminée !", 14f, C.GOLD).apply { setPadding(0, dp(8), 0, 0) })

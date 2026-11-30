@@ -242,7 +242,7 @@ class MonthCalendarView(ctx: Context) : View(ctx) {
             val cy = headerH + ch * (row + 0.5f)
             val inMonth = YearMonth.from(d) == month
             val rad = min(cw, ch) * 0.42f
-            if (d == selected) { fill.color = C.GREEN; c.drawCircle(cx, cy, rad, fill) }
+            if (d == selected) { fill.color = C.ACCENT; c.drawCircle(cx, cy, rad, fill) }
             else if (d == today) { fill.color = C.CARD2; c.drawCircle(cx, cy, rad, fill) }
             txt.textSize = context.dpf(14f)
             txt.isFakeBoldText = d == today || d == selected

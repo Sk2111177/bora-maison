@@ -35,7 +35,8 @@ data class Transaction(
     val date: LocalDate,
     val person: String,
     val note: String,
-    val goalId: Long = 0L          // objectif d'épargne lié (0 = aucun)
+    val goalId: Long = 0L,         // objectif d'épargne lié (0 = aucun)
+    val usd: Double = 0.0          // montant saisi en dollars (0 = saisi en monnaie locale)
 ) {
     val signed: Double get() = kind.sign * amount
 }
@@ -54,7 +55,8 @@ data class Debt(
     val date: LocalDate,
     val due: LocalDate?,
     val note: String,
-    var settled: Boolean
+    var settled: Boolean,
+    val usd: Double = 0.0
 )
 
 /** Opération répétée chaque mois (loyer, forfait, salaire…). */
@@ -84,7 +86,14 @@ object Store {
     val recurring = mutableListOf<Recurring>()
     val budgets = mutableMapOf<String, Double>()   // catégorie -> plafond mensuel
     val people = mutableListOf<String>()
-    var currency = "FCFA"
+    var currency = "FC"
+
+    /** Taux du dollar : 1 $ = rate (monnaie locale). */
+    var rate = 2400.0
+    var rateDate: LocalDate? = null
+
+    /** Thème de couleurs (voir Palettes). */
+    var theme = "or"
 
     // Rappels
     var remindDaily = true
@@ -204,13 +213,16 @@ object Store {
 
     fun toJson(): JSONObject {
         val o = JSONObject()
-        o.put("version", 2)
+        o.put("version", 3)
         o.put("currency", currency)
+        o.put("rate", rate)
+        o.put("rateDate", rateDate?.toEpochDay() ?: -1L)
+        o.put("theme", theme)
         o.put("people", JSONArray(people))
         o.put("transactions", JSONArray().apply {
             transactions.forEach {
                 put(JSONObject().put("id", it.id).put("k", it.kind.name).put("c", it.category).put("a", it.amount)
-                    .put("d", it.date.toEpochDay()).put("p", it.person).put("n", it.note).put("g", it.goalId))
+                    .put("d", it.date.toEpochDay()).put("p", it.person).put("n", it.note).put("g", it.goalId).put("u", it.usd))
             }
         })
         o.put("tasks", JSONArray().apply {
@@ -235,7 +247,7 @@ object Store {
             debts.forEach {
                 put(JSONObject().put("id", it.id).put("p", it.person).put("a", it.amount).put("me", it.theyOweMe)
                     .put("d", it.date.toEpochDay()).put("due", it.due?.toEpochDay() ?: -1L).put("n", it.note)
-                    .put("ok", it.settled))
+                    .put("ok", it.settled).put("u", it.usd))
             }
         })
         o.put("recurring", JSONArray().apply {
@@ -254,14 +266,19 @@ object Store {
     fun fromJson(o: JSONObject) {
         transactions.clear(); tasks.clear(); visits.clear(); people.clear()
         goals.clear(); debts.clear(); recurring.clear(); budgets.clear()
-        currency = o.optString("currency", "FCFA").ifEmpty { "FCFA" }
+        currency = o.optString("currency", "FC").ifEmpty { "FC" }
+        // Version 3 : passage au franc congolais par défaut
+        if (o.optInt("version", 1) < 3 && currency == "FCFA") currency = "FC"
+        rate = o.optDouble("rate", 2400.0).takeIf { it > 0 } ?: 2400.0
+        rateDate = o.optLong("rateDate", -1L).takeIf { it >= 0 }?.let { LocalDate.ofEpochDay(it) }
+        theme = o.optString("theme", "or")
         o.optJSONArray("people")?.let { a -> for (i in 0 until a.length()) people.add(a.getString(i)) }
         o.optJSONArray("transactions")?.let { a ->
             for (i in 0 until a.length()) runCatching {
                 val x = a.getJSONObject(i)
                 transactions.add(Transaction(x.getLong("id"), Kind.valueOf(x.getString("k")), x.getString("c"),
                     x.getDouble("a"), LocalDate.ofEpochDay(x.getLong("d")), x.optString("p", ME),
-                    x.optString("n", ""), x.optLong("g", 0L)))
+                    x.optString("n", ""), x.optLong("g", 0L), x.optDouble("u", 0.0)))
             }
         }
         o.optJSONArray("tasks")?.let { a ->
@@ -292,7 +309,7 @@ object Store {
                 val due = x.optLong("due", -1L)
                 debts.add(Debt(x.getLong("id"), x.getString("p"), x.getDouble("a"), x.optBoolean("me", true),
                     LocalDate.ofEpochDay(x.getLong("d")), if (due < 0) null else LocalDate.ofEpochDay(due),
-                    x.optString("n", ""), x.optBoolean("ok", false)))
+                    x.optString("n", ""), x.optBoolean("ok", false), x.optDouble("u", 0.0)))
             }
         }
         o.optJSONArray("recurring")?.let { a ->
@@ -320,7 +337,7 @@ object Store {
         }
         // Migration depuis la version 1 (une clé par liste)
         val o = JSONObject()
-        o.put("currency", prefs.getString("currency", "FCFA"))
+        o.put("currency", prefs.getString("currency", "FC"))
         listOf("transactions", "tasks", "visits", "people").forEach { k ->
             runCatching { o.put(k, JSONArray(prefs.getString(k, "[]"))) }
         }
@@ -329,11 +346,12 @@ object Store {
 
     // ---------- Export tableur ----------
     fun toCsv(): String {
-        val sb = StringBuilder("﻿Date;Type;Catégorie;Montant;Pour qui;Note\n")
+        val sb = StringBuilder("﻿Date;Type;Catégorie;Montant (${currency});Montant ($);Pour qui;Note\n")
         transactions.sortedBy { it.date }.forEach {
             fun q(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
             sb.append(it.date).append(';').append(it.kind.label).append(';').append(q(it.category)).append(';')
                 .append(String.format(java.util.Locale.FRENCH, "%.2f", it.signed)).append(';')
+                .append(String.format(java.util.Locale.FRENCH, "%.2f", it.kind.sign * (if (it.usd > 0) it.usd else it.amount / rate))).append(';')
                 .append(q(it.person)).append(';').append(q(it.note)).append('\n')
         }
         return sb.toString()

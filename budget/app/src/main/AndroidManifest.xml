@@ -9,7 +9,7 @@
         android:icon="@drawable/ic_launcher"
         android:roundIcon="@drawable/ic_launcher"
         android:label="@string/app_name"
-        android:theme="@style/Theme.Budget">
+        android:theme="@style/Theme.Budget.Or">
         <activity
             android:name=".MainActivity"
             android:exported="true"

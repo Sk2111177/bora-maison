@@ -78,7 +78,7 @@ class MainActivity : AppCompatActivity() {
         val o = runCatching {
             JSONObject(contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() })
         }.getOrNull()
-        if (o == null || !o.has("transactions")) { snack("Ce fichier n'est pas une sauvegarde BORA Budget"); return@registerForActivityResult }
+        if (o == null || !o.has("transactions")) { snack("Ce fichier n'est pas une sauvegarde HVN GESTION"); return@registerForActivityResult }
         MaterialAlertDialogBuilder(this)
             .setTitle("Restaurer la sauvegarde ?")
             .setMessage("Toutes les données actuelles seront remplacées par celles du fichier.")
@@ -86,13 +86,17 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("Annuler", null).show()
     }
 
-    fun launchExportJson() { inPicker = true; exportJson.launch("bora-budget-${LocalDate.now()}.json") }
-    fun launchExportCsv() { inPicker = true; exportCsv.launch("bora-budget-${LocalDate.now()}.csv") }
+    fun launchExportJson() { inPicker = true; exportJson.launch("hvn-gestion-${LocalDate.now()}.json") }
+    fun launchExportCsv() { inPicker = true; exportCsv.launch("hvn-gestion-${LocalDate.now()}.csv") }
     fun launchImport() { inPicker = true; importJson.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*")) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        // Le thème de couleurs choisi doit être appliqué avant la création de l'écran
         Store.init(this)
+        val palette = Palettes.get(Store.theme)
+        Palettes.apply(palette)
+        setTheme(palette.style)
+        super.onCreate(savedInstanceState)
         Reminders.ensureChannel(this)
 
         val root = LinearLayout(this).apply {
@@ -105,6 +109,7 @@ class MainActivity : AppCompatActivity() {
             setNavigationIconTint(C.TEXT)
             menu.add(0, M_SEARCH, 0, "Rechercher").setIcon(android.R.drawable.ic_menu_search)
                 .setShowAsActionFlags(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            menu.add(0, M_CONVERT, 1, "💱 Dollar ⇄ Franc congolais")
             menu.add(0, M_BUDGETS, 1, "🎯 Budgets")
             menu.add(0, M_GOALS, 2, "🐷 Objectifs d'épargne")
             menu.add(0, M_DEBTS, 3, "🤝 Dettes et prêts")
@@ -112,7 +117,8 @@ class MainActivity : AppCompatActivity() {
             menu.add(0, M_REMIND, 5, "🔔 Rappels")
             menu.add(0, M_BACKUP, 6, "💾 Sauvegarde et export")
             menu.add(0, M_PIN, 7, "🔒 Code de verrouillage")
-            menu.add(0, M_SETTINGS, 8, "⚙ Paramètres")
+            menu.add(0, M_COLORS, 8, "🎨 Couleurs de l'appli")
+            menu.add(0, M_SETTINGS, 9, "⚙ Paramètres")
             setOnMenuItemClickListener { onMenu(it.itemId); true }
             setNavigationOnClickListener { closePage() }
         }
@@ -229,6 +235,7 @@ class MainActivity : AppCompatActivity() {
         when (id) {
             M_SETTINGS -> Dialogs.settings(this)
             M_PIN -> Dialogs.pin(this)
+            M_COLORS -> Dialogs.colors(this)
             else -> { page = id; refresh() }
         }
     }
@@ -266,6 +273,7 @@ class MainActivity : AppCompatActivity() {
 
         val (title, screen) = when (page) {
             M_SEARCH -> "Rechercher" to searchPage()
+            M_CONVERT -> "Dollar ⇄ Franc congolais" to converterPage()
             M_BUDGETS -> "Budgets du mois" to budgetsPage()
             M_GOALS -> "Objectifs d'épargne" to goalsPage()
             M_DEBTS -> "Dettes et prêts" to debtsPage()
@@ -277,7 +285,7 @@ class MainActivity : AppCompatActivity() {
                 TAB_CHARTS -> "Mon évolution 📊" to chartsScreen()
                 TAB_PLAN -> "Planning de la journée" to planningScreen()
                 TAB_VISITS -> "Visites des amis" to visitsScreen()
-                else -> "BORA Budget" to homeScreen()
+                else -> "HVN GESTION" to homeScreen()
             }
         }
         toolbar.title = title
@@ -341,6 +349,8 @@ class MainActivity : AppCompatActivity() {
         const val M_BACKUP = 26
         const val M_PIN = 27
         const val M_SETTINGS = 28
+        const val M_CONVERT = 29
+        const val M_COLORS = 30
     }
 }
 

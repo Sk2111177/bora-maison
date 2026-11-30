@@ -1,4 +1,4 @@
-# BORA Budget — gestion des dépenses, planning et visites (Android)
+# HVN GESTION — gestion des dépenses, planning et visites (Android)
 
 Application Android hors ligne (toutes les données restent dans le téléphone).
 
@@ -11,6 +11,16 @@ Application Android hors ligne (toutes les données restent dans le téléphone)
 | **Graphiques 📊** | Bougies façon **bourse / Forex** de l'argent disponible (1 bougie = 1 mois), barres entrées/sorties, courbe de l'épargne, % du revenu épargné, anneau de répartition des dépenses, anneau « pour qui je dépense ». Période : 3, 6, 12 mois ou tout. |
 | **Planning** | To-do list de la journée : heure facultative, case à cocher, barre de progression, report des tâches non faites au lendemain. |
 | **Visites** | Calendrier du mois (point jaune = visite prévue), visites du jour choisi, prochaines visites, amis qui viennent le plus. |
+
+## Dollar ⇄ franc congolais (version 3)
+- Taux par défaut : **1 $ = 2 400 FC**, modifiable (menu ⋮ > 💱, Paramètres, ou directement dans la saisie).
+- À chaque saisie (opération ou dette) : choisir **FC** ou **$ Dollar**. Un montant en dollars est converti en FC au taux du jour ;
+  il garde ce taux même si vous changez le taux plus tard. Le montant en $ reste affiché (💵).
+- Accueil : équivalents en dollars. Page **Convertisseur** : calculatrice dans les deux sens, tableau rapide, « mon argent en dollars ».
+- Export Excel : une colonne en FC et une colonne en $.
+
+## Couleurs
+Menu ⋮ > 🎨 **Couleurs de l'appli** : Noir et or (HVN, par défaut), Bleu nuit (Forex), Vert forêt, Violet royal, Bordeaux, Bleu océan.
 
 ## Menu ⋮ (en haut à droite) — version 2
 
@@ -36,11 +46,11 @@ la page garde sa position quand on modifie quelque chose, bouton retour du tél�
 - **Dons** : Don, Famille, Lieu de culte, Association, Aide à un proche
 
 Chaque opération a un champ **« Pour qui ? »** : *Moi* ou une des personnes ajoutées dans
-**⚙ Paramètres** (en haut à droite) — une personne par ligne. La **monnaie** (FCFA par défaut) se change au même endroit.
+**⚙ Paramètres** (en haut à droite) — une personne par ligne. La **monnaie** (FC, franc congolais, par défaut) se change au même endroit.
 
 Argent disponible = revenus − dépenses − épargne − dons.
 
 ## Installer
-L'APK est compilé automatiquement par GitHub Actions (workflow « Construire l'APK BORA Budget »)
-et publié dans la release **`budget-apk`** du dépôt : téléchargez `BORA-Budget.apk` sur le téléphone et ouvrez-le.
+L'APK est compilé automatiquement par GitHub Actions (workflow « Construire l'APK HVN GESTION »)
+et publié dans la release **`budget-apk`** du dépôt : téléchargez `HVN-GESTION.apk` sur le téléphone et ouvrez-le.
 Android 8.0 minimum.

@@ -194,6 +194,7 @@ private fun MainActivity.debtRow(d: Debt): View {
     val sub = listOfNotNull(
         "le " + Fmt.shortDay(d.date),
         d.due?.let { (if (late) "⚠️ en retard depuis le " else "à rendre le ") + Fmt.shortDay(it) },
+        if (d.usd > 0) "💵 " + Fmt.usd(d.usd) else null,
         d.note.ifEmpty { null }
     ).joinToString(" · ")
     mid.addView(label(sub, 12f, if (late) C.RED else C.MUTED))
@@ -254,7 +255,7 @@ fun MainActivity.remindersPage(): View {
     val root = vbox()
     if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) {
         val warn = vbox()
-        warn.addView(label("⚠️ Les notifications sont désactivées pour BORA Budget.", 14f, C.GOLD, true))
+        warn.addView(label("⚠️ Les notifications sont désactivées pour HVN GESTION.", 14f, C.GOLD, true))
         warn.addView(outlinedButton("Les activer") {
             startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
         })
@@ -302,6 +303,87 @@ fun MainActivity.backupPage(): View {
     box.addView(outlinedButton("📂 Restaurer une sauvegarde") { launchImport() })
     box.addView(outlinedButton("📊 Exporter mes opérations pour Excel (CSV)") { launchExportCsv() })
     root.addView(card(box))
+    root.addView(bottomSpace())
+    return scroll(root)
+}
+
+// ======================================================================= CONVERTISSEUR $ ⇄ FC
+
+fun MainActivity.converterPage(): View {
+    val root = vbox()
+    val cur = Store.currency
+
+    // --- Taux du jour
+    val top = vbox()
+    top.addView(label("Taux utilisé", 13f, C.MUTED))
+    top.addView(label("1 $ = ${Fmt.number(Store.rate)} $cur", 26f, C.ACCENT, true))
+    top.addView(label(Store.rateDate?.let { "Mis à jour le " + Fmt.day(it) } ?: "Taux par défaut — modifiez-le selon le marché", 12f, C.MUTED))
+    top.addView(outlinedButton("✏️ Modifier le taux") { Dialogs.rate(this) }, lp().apply { topMargin = dp(8) })
+    root.addView(card(top))
+
+    // --- Calculatrice dans les deux sens
+    val calc = vbox()
+    calc.addView(sectionTitle("🧮 Convertir"))
+    val usdField = EditText(this).apply {
+        hint = "Dollars ($)"
+        inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+        textSize = 20f
+    }
+    val localField = EditText(this).apply {
+        hint = "Francs congolais ($cur)"
+        inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+        textSize = 20f
+    }
+    calc.addView(label("En dollars", 12f, C.MUTED))
+    calc.addView(usdField)
+    calc.addView(label("⇅", 20f, C.ACCENT, true).apply { gravity = android.view.Gravity.CENTER })
+    calc.addView(label("En $cur", 12f, C.MUTED))
+    calc.addView(localField)
+    var updating = false
+    fun plain(v: Double) = Fmt.number(Math.round(v * 100) / 100.0).replace(" ", "").replace(',', '.')
+    usdField.doAfterTextChanged {
+        if (updating) return@doAfterTextChanged
+        updating = true
+        val v = Dialogs.parseAmount(usdField)
+        localField.setText(if (v == null) "" else plain(v * Store.rate))
+        updating = false
+    }
+    localField.doAfterTextChanged {
+        if (updating) return@doAfterTextChanged
+        updating = true
+        val v = Dialogs.parseAmount(localField)
+        usdField.setText(if (v == null) "" else plain(v / Store.rate))
+        updating = false
+    }
+    root.addView(card(calc))
+
+    // --- Tableau rapide
+    val table = vbox()
+    table.addView(sectionTitle("📋 Tableau rapide"))
+    listOf(1.0, 5.0, 10.0, 20.0, 50.0, 100.0, 500.0, 1000.0).forEach { d ->
+        val row = hbox()
+        row.setPadding(0, dp(4), 0, dp(4))
+        row.addView(label(Fmt.usd(d), 15f, C.TEXT, true), lp(0, WRAP, 1f))
+        row.addView(label(Fmt.money(d * Store.rate), 15f, C.ACCENT))
+        row.setOnClickListener { usdField.setText(plain(d)) }
+        table.addView(row)
+    }
+    root.addView(card(table))
+
+    // --- Mon argent en dollars
+    val mine = vbox()
+    mine.addView(sectionTitle("💵 Mon argent en dollars"))
+    val today = LocalDate.now()
+    val available = Store.balanceAt(today)
+    val savings = Store.savingsAt(today)
+    val month = Store.inMonth(YearMonth.now())
+    val tot = Store.totals(month)
+    mine.addView(legendRow(C.ACCENT, "Argent disponible", Fmt.toUsd(available)))
+    mine.addView(legendRow(C.BLUE, "Épargne accumulée", Fmt.toUsd(savings)))
+    mine.addView(legendRow(C.GREEN, "Revenus ce mois", Fmt.toUsd(tot[Kind.REVENU] ?: 0.0)))
+    mine.addView(legendRow(C.RED, "Dépenses ce mois", Fmt.toUsd(tot[Kind.DEPENSE] ?: 0.0)))
+    root.addView(card(mine))
+
     root.addView(bottomSpace())
     return scroll(root)
 }
