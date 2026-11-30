@@ -11,11 +11,33 @@ android {
         applicationId = "com.bora.budget"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "3.0"
+        versionCode = 4
+        versionName = "4.0"
+    }
+    signingConfigs {
+        // Clé de TEST (publique, dans le dépôt) : la même à chaque compilation,
+        // pour que chaque nouvel APK s'installe par-dessus l'ancien sans perdre les données.
+        getByName("debug") {
+            storeFile = file("hvn-test.keystore")
+            storePassword = "hvntest123"
+            keyAlias = "hvn"
+            keyPassword = "hvntest123"
+        }
+        // Clé PLAY STORE : jamais dans le dépôt, fournie par les secrets GitHub (voir PLAY-STORE.md).
+        create("release") {
+            System.getenv("HVN_KEYSTORE_FILE")?.let { ks ->
+                storeFile = file(ks)
+                storePassword = System.getenv("HVN_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("HVN_KEY_ALIAS")
+                keyPassword = System.getenv("HVN_KEY_PASSWORD")
+            }
+        }
     }
     buildTypes {
-        release { isMinifyEnabled = false }
+        release {
+            isMinifyEnabled = false
+            if (System.getenv("HVN_KEYSTORE_FILE") != null) signingConfig = signingConfigs.getByName("release")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

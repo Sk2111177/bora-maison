@@ -9,18 +9,23 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 /** Les 4 grands types d'opérations. sign = effet sur l'argent disponible. */
-enum class Kind(val label: String, val plural: String, val sign: Int, val color: Int) {
+enum class Kind(private val fr: String, private val frPlural: String, val sign: Int, val color: Int) {
     REVENU("Revenu", "Revenus", +1, C.GREEN),
     DEPENSE("Dépense", "Dépenses", -1, C.RED),
     EPARGNE("Épargne", "Épargne", -1, C.BLUE),
     DON("Don", "Dons", -1, C.PURPLE);
 
+    /** Nom affiché, traduit dans la langue choisie. */
+    val label: String get() = L.t(fr)
+    val plural: String get() = L.t(frPlural)
+
     val categories: List<String>
         get() = when (this) {
-            REVENU -> listOf("Salaire", "Aides", "Bourse", "Vente / commerce", "Cadeau reçu", "Autre revenu")
+            REVENU -> listOf("Salaire", "Aides", "Bourse", "Vente / commerce", "Cadeau reçu", "Transfert reçu", "Autre revenu")
             DEPENSE -> listOf(
                 "Loyer", "Nourriture", "Carburant", "Études", "Forfait internet",
-                "Transport", "Électricité / eau", "Santé", "Vêtements", "Loisirs", "Autre dépense"
+                "Transport", "Électricité / eau", "Santé", "Vêtements", "Loisirs",
+                "Transfert envoyé", "Frais Mobile Money", "Autre dépense"
             )
             EPARGNE -> listOf("Épargne", "Tontine", "Projet")
             DON -> listOf("Don", "Famille", "Lieu de culte", "Association", "Aide à un proche")
@@ -36,7 +41,8 @@ data class Transaction(
     val person: String,
     val note: String,
     val goalId: Long = 0L,         // objectif d'épargne lié (0 = aucun)
-    val usd: Double = 0.0          // montant saisi en dollars (0 = saisi en monnaie locale)
+    val usd: Double = 0.0,         // montant saisi en dollars (0 = saisi en monnaie locale)
+    val account: String = CASH     // compte utilisé : espèces, M-Pesa, Orange Money, Airtel Money…
 ) {
     val signed: Double get() = kind.sign * amount
 }
@@ -68,10 +74,44 @@ data class Recurring(
     val person: String,
     val note: String,
     val day: Int,                  // jour du mois
-    var last: YearMonth            // dernier mois déjà ajouté
+    var last: YearMonth,           // dernier mois déjà ajouté
+    val account: String = CASH
+)
+
+/** Un compte / porte-monnaie : espèces, M-Pesa, Orange Money, Airtel Money, banque… */
+data class Account(
+    val id: String,
+    val name: String,
+    val type: String,              // cash, mpesa, orange, airtel, bank, other
+    val initial: Double            // solde de départ (monnaie locale)
+) {
+    val color: Int
+        get() = when (type) {
+            "cash" -> 0xFF66BB6A.toInt()
+            "mpesa" -> 0xFF00A651.toInt()
+            "orange" -> 0xFFFF7900.toInt()
+            "airtel" -> 0xFFE40000.toInt()
+            "bank" -> 0xFF42A5F5.toInt()
+            else -> 0xFF9E9E9E.toInt()
+        }
+    val emoji: String
+        get() = when (type) { "cash" -> "💵"; "bank" -> "🏦"; "other" -> "👛"; else -> "📱" }
+    val displayName: String get() = if (type == "cash") L.t(name) else name
+}
+
+/** Transfert d'argent d'un compte à un autre (ex. retrait M-Pesa → espèces). Ne change pas le total. */
+data class Transfer(
+    val id: Long,
+    val from: String,
+    val to: String,
+    val amount: Double,
+    val date: LocalDate,
+    val note: String,
+    val usd: Double = 0.0
 )
 
 const val ME = "Moi"
+const val CASH = "cash"
 const val TOTAL_BUDGET = "*TOTAL*"
 
 object Store {
@@ -85,6 +125,8 @@ object Store {
     val debts = mutableListOf<Debt>()
     val recurring = mutableListOf<Recurring>()
     val budgets = mutableMapOf<String, Double>()   // catégorie -> plafond mensuel
+    val accounts = mutableListOf<Account>()
+    val transfers = mutableListOf<Transfer>()
     val people = mutableListOf<String>()
     var currency = "FC"
 
@@ -94,6 +136,16 @@ object Store {
 
     /** Thème de couleurs (voir Palettes). */
     var theme = "or"
+
+    /** Langue : "fr" ou "en". */
+    var lang = if (java.util.Locale.getDefault().language == "en") "en" else "fr"
+
+    /** Date de la dernière sauvegarde exportée. */
+    var lastBackup: LocalDate? = null
+    var remindBackup = true
+
+    /** Dernier compte utilisé (proposé par défaut). */
+    var lastAccount = CASH
 
     // Rappels
     var remindDaily = true
@@ -128,7 +180,44 @@ object Store {
     fun totals(list: List<Transaction>): Map<Kind, Double> =
         Kind.values().associateWith { k -> list.filter { it.kind == k }.sumOf { it.amount } }
 
-    fun balanceAt(d: LocalDate): Double = transactions.filter { !it.date.isAfter(d) }.sumOf { it.signed }
+    fun balanceAt(d: LocalDate): Double =
+        accounts.sumOf { it.initial } + transactions.filter { !it.date.isAfter(d) }.sumOf { it.signed }
+
+    // ---------- Comptes et Mobile Money ----------
+    fun defaultAccounts() = listOf(
+        Account(CASH, "Espèces", "cash", 0.0),
+        Account("mpesa", "M-Pesa", "mpesa", 0.0),
+        Account("orange", "Orange Money", "orange", 0.0),
+        Account("airtel", "Airtel Money", "airtel", 0.0)
+    )
+
+    fun account(id: String): Account = accounts.firstOrNull { it.id == id } ?: accounts.firstOrNull() ?: defaultAccounts()[0]
+
+    fun accountBalance(id: String, upTo: LocalDate = LocalDate.MAX): Double {
+        val a = accounts.firstOrNull { it.id == id } ?: return 0.0
+        return a.initial +
+            transactions.filter { it.account == id && !it.date.isAfter(upTo) }.sumOf { it.signed } +
+            transfers.filter { it.to == id && !it.date.isAfter(upTo) }.sumOf { it.amount } -
+            transfers.filter { it.from == id && !it.date.isAfter(upTo) }.sumOf { it.amount }
+    }
+
+    fun upsert(a: Account) {
+        val i = accounts.indexOfFirst { it.id == a.id }
+        if (i >= 0) accounts[i] = a else accounts.add(a)
+        save()
+    }
+
+    /** Supprime un compte : ses opérations passent sur « Espèces ». */
+    fun delete(a: Account) {
+        if (a.id == CASH) return
+        accounts.removeAll { it.id == a.id }
+        transactions.replaceAll { if (it.account == a.id) it.copy(account = CASH) else it }
+        transfers.removeAll { it.from == a.id || it.to == a.id }
+        save()
+    }
+
+    fun upsert(t: Transfer) { transfers.removeAll { it.id == t.id }; transfers.add(t); save() }
+    fun delete(t: Transfer) { transfers.removeAll { it.id == t.id }; save() }
 
     fun savingsAt(d: LocalDate): Double =
         transactions.filter { it.kind == Kind.EPARGNE && !it.date.isAfter(d) }.sumOf { it.amount }
@@ -139,7 +228,8 @@ object Store {
         val s = q.trim().lowercase()
         if (s.isEmpty()) return emptyList()
         return transactions.filter {
-            it.category.lowercase().contains(s) || it.note.lowercase().contains(s) ||
+            it.category.lowercase().contains(s) || L.t(it.category).lowercase().contains(s) ||
+                it.note.lowercase().contains(s) || account(it.account).name.lowercase().contains(s) ||
                 it.person.lowercase().contains(s) || it.kind.label.lowercase().contains(s) ||
                 Fmt.number(it.amount).replace(" ", "").contains(s.replace(" ", ""))
         }.sortedWith(compareByDescending<Transaction> { it.date }.thenByDescending { it.id })
@@ -173,7 +263,7 @@ object Store {
                 val d = m.atDay(minOf(r.day, m.lengthOfMonth()))
                 if (d.isAfter(today)) break
                 val t = Transaction(newId(), r.kind, r.category, r.amount, d, r.person,
-                    (r.note.ifEmpty { "" } + " 🔁").trim())
+                    (r.note.ifEmpty { "" } + " 🔁").trim(), account = r.account)
                 transactions.add(t); created.add(t)
                 r.last = m
                 m = m.plusMonths(1)
@@ -198,6 +288,11 @@ object Store {
             .sortedWith(compareBy<Visit> { it.date }.thenBy { it.time.ifEmpty { "99" } }).take(max)
     fun friendNames(): List<String> = visits.map { it.friend }.distinct().sorted()
 
+    // ---------- Première ouverture ----------
+    var onboarded: Boolean
+        get() = prefs.getBoolean("onboarded", false)
+        set(v) { prefs.edit().putBoolean("onboarded", v).apply() }
+
     // ---------- Code PIN ----------
     fun hasPin(): Boolean = prefs.getString("pin", "").orEmpty().isNotEmpty()
     fun checkPin(p: String): Boolean = hash(p) == prefs.getString("pin", "")
@@ -213,16 +308,28 @@ object Store {
 
     fun toJson(): JSONObject {
         val o = JSONObject()
-        o.put("version", 3)
+        o.put("version", 4)
         o.put("currency", currency)
         o.put("rate", rate)
         o.put("rateDate", rateDate?.toEpochDay() ?: -1L)
         o.put("theme", theme)
+        o.put("lang", lang)
+        o.put("lastBackup", lastBackup?.toEpochDay() ?: -1L)
+        o.put("lastAccount", lastAccount)
+        o.put("accounts", JSONArray().apply {
+            accounts.forEach { put(JSONObject().put("id", it.id).put("name", it.name).put("type", it.type).put("init", it.initial)) }
+        })
+        o.put("transfers", JSONArray().apply {
+            transfers.forEach {
+                put(JSONObject().put("id", it.id).put("from", it.from).put("to", it.to).put("a", it.amount)
+                    .put("d", it.date.toEpochDay()).put("n", it.note).put("u", it.usd))
+            }
+        })
         o.put("people", JSONArray(people))
         o.put("transactions", JSONArray().apply {
             transactions.forEach {
                 put(JSONObject().put("id", it.id).put("k", it.kind.name).put("c", it.category).put("a", it.amount)
-                    .put("d", it.date.toEpochDay()).put("p", it.person).put("n", it.note).put("g", it.goalId).put("u", it.usd))
+                    .put("d", it.date.toEpochDay()).put("p", it.person).put("n", it.note).put("g", it.goalId).put("u", it.usd).put("acc", it.account))
             }
         })
         o.put("tasks", JSONArray().apply {
@@ -253,32 +360,50 @@ object Store {
         o.put("recurring", JSONArray().apply {
             recurring.forEach {
                 put(JSONObject().put("id", it.id).put("k", it.kind.name).put("c", it.category).put("a", it.amount)
-                    .put("p", it.person).put("n", it.note).put("day", it.day).put("last", it.last.toString()))
+                    .put("p", it.person).put("n", it.note).put("day", it.day).put("last", it.last.toString())
+                    .put("acc", it.account))
             }
         })
         o.put("budgets", JSONObject().apply { budgets.forEach { (k, v) -> put(k, v) } })
         o.put("reminders", JSONObject().put("daily", remindDaily).put("dailyTime", remindDailyTime)
-            .put("visits", remindVisits).put("tasks", remindTasks))
+            .put("visits", remindVisits).put("tasks", remindTasks).put("backup", remindBackup))
         return o
     }
 
     /** Remplace toutes les données par celles du JSON (restauration). */
     fun fromJson(o: JSONObject) {
         transactions.clear(); tasks.clear(); visits.clear(); people.clear()
-        goals.clear(); debts.clear(); recurring.clear(); budgets.clear()
+        goals.clear(); debts.clear(); recurring.clear(); budgets.clear(); accounts.clear(); transfers.clear()
         currency = o.optString("currency", "FC").ifEmpty { "FC" }
         // Version 3 : passage au franc congolais par défaut
         if (o.optInt("version", 1) < 3 && currency == "FCFA") currency = "FC"
         rate = o.optDouble("rate", 2400.0).takeIf { it > 0 } ?: 2400.0
         rateDate = o.optLong("rateDate", -1L).takeIf { it >= 0 }?.let { LocalDate.ofEpochDay(it) }
         theme = o.optString("theme", "or")
+        lang = o.optString("lang", lang)
+        lastBackup = o.optLong("lastBackup", -1L).takeIf { it >= 0 }?.let { LocalDate.ofEpochDay(it) }
+        lastAccount = o.optString("lastAccount", CASH)
+        o.optJSONArray("accounts")?.let { a ->
+            for (i in 0 until a.length()) runCatching {
+                val x = a.getJSONObject(i)
+                accounts.add(Account(x.getString("id"), x.getString("name"), x.optString("type", "other"), x.optDouble("init", 0.0)))
+            }
+        }
+        if (accounts.isEmpty()) accounts.addAll(defaultAccounts())
+        o.optJSONArray("transfers")?.let { a ->
+            for (i in 0 until a.length()) runCatching {
+                val x = a.getJSONObject(i)
+                transfers.add(Transfer(x.getLong("id"), x.getString("from"), x.getString("to"), x.getDouble("a"),
+                    LocalDate.ofEpochDay(x.getLong("d")), x.optString("n", ""), x.optDouble("u", 0.0)))
+            }
+        }
         o.optJSONArray("people")?.let { a -> for (i in 0 until a.length()) people.add(a.getString(i)) }
         o.optJSONArray("transactions")?.let { a ->
             for (i in 0 until a.length()) runCatching {
                 val x = a.getJSONObject(i)
                 transactions.add(Transaction(x.getLong("id"), Kind.valueOf(x.getString("k")), x.getString("c"),
                     x.getDouble("a"), LocalDate.ofEpochDay(x.getLong("d")), x.optString("p", ME),
-                    x.optString("n", ""), x.optLong("g", 0L), x.optDouble("u", 0.0)))
+                    x.optString("n", ""), x.optLong("g", 0L), x.optDouble("u", 0.0), x.optString("acc", CASH)))
             }
         }
         o.optJSONArray("tasks")?.let { a ->
@@ -317,7 +442,7 @@ object Store {
                 val x = a.getJSONObject(i)
                 recurring.add(Recurring(x.getLong("id"), Kind.valueOf(x.getString("k")), x.getString("c"),
                     x.getDouble("a"), x.optString("p", ME), x.optString("n", ""), x.getInt("day"),
-                    YearMonth.parse(x.getString("last"))))
+                    YearMonth.parse(x.getString("last")), x.optString("acc", CASH)))
             }
         }
         o.optJSONObject("budgets")?.let { b -> b.keys().forEach { k -> budgets[k] = b.getDouble(k) } }
@@ -326,6 +451,7 @@ object Store {
             remindDailyTime = r.optString("dailyTime", "20:00")
             remindVisits = r.optBoolean("visits", true)
             remindTasks = r.optBoolean("tasks", true)
+            remindBackup = r.optBoolean("backup", true)
         }
     }
 
@@ -333,6 +459,7 @@ object Store {
         val data = prefs.getString("data", null)
         if (data != null) {
             runCatching { fromJson(JSONObject(data)) }
+            if (accounts.isEmpty()) accounts.addAll(defaultAccounts())
             return
         }
         // Migration depuis la version 1 (une clé par liste)
@@ -342,16 +469,18 @@ object Store {
             runCatching { o.put(k, JSONArray(prefs.getString(k, "[]"))) }
         }
         runCatching { fromJson(o) }
+        if (accounts.isEmpty()) accounts.addAll(defaultAccounts())
     }
 
     // ---------- Export tableur ----------
     fun toCsv(): String {
-        val sb = StringBuilder("﻿Date;Type;Catégorie;Montant (${currency});Montant ($);Pour qui;Note\n")
+        val sb = StringBuilder("﻿Date;Type;Catégorie;Montant (${currency});Montant ($);Compte;Pour qui;Note\n")
         transactions.sortedBy { it.date }.forEach {
             fun q(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
             sb.append(it.date).append(';').append(it.kind.label).append(';').append(q(it.category)).append(';')
                 .append(String.format(java.util.Locale.FRENCH, "%.2f", it.signed)).append(';')
                 .append(String.format(java.util.Locale.FRENCH, "%.2f", it.kind.sign * (if (it.usd > 0) it.usd else it.amount / rate))).append(';')
+                .append(q(account(it.account).name)).append(';')
                 .append(q(it.person)).append(';').append(q(it.note)).append('\n')
         }
         return sb.toString()

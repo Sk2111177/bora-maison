@@ -49,6 +49,7 @@ class MainActivity : AppCompatActivity() {
     var visitMonth: YearMonth = YearMonth.now()
     var opsFilter: Kind? = null
     var opsPerson: String? = null
+    var opsAccount: String? = null
     var chartMonths = 6
     var searchQuery = ""
 
@@ -63,14 +64,17 @@ class MainActivity : AppCompatActivity() {
         if (uri == null) return@registerForActivityResult
         runCatching {
             contentResolver.openOutputStream(uri)?.use { it.write(Store.toJson().toString(2).toByteArray()) }
-        }.onSuccess { snack("✅ Sauvegarde enregistrée") }.onFailure { snack("Échec de la sauvegarde") }
+        }.onSuccess {
+            Store.lastBackup = LocalDate.now(); Store.save()
+            snack(T("✅ Sauvegarde enregistrée")); if (page == M_BACKUP) refresh()
+        }.onFailure { snack(T("Échec de la sauvegarde")) }
     }
     private val exportCsv = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         inPicker = false
         if (uri == null) return@registerForActivityResult
         runCatching {
             contentResolver.openOutputStream(uri)?.use { it.write(Store.toCsv().toByteArray()) }
-        }.onSuccess { snack("✅ Fichier Excel (CSV) enregistré") }.onFailure { snack("Échec de l'export") }
+        }.onSuccess { snack(T("✅ Fichier Excel (CSV) enregistré")) }.onFailure { snack(T("Échec de l'export")) }
     }
     private val importJson = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         inPicker = false
@@ -78,12 +82,12 @@ class MainActivity : AppCompatActivity() {
         val o = runCatching {
             JSONObject(contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() })
         }.getOrNull()
-        if (o == null || !o.has("transactions")) { snack("Ce fichier n'est pas une sauvegarde HVN GESTION"); return@registerForActivityResult }
+        if (o == null || !o.has("transactions")) { snack(T("Ce fichier n'est pas une sauvegarde HVN GESTION")); return@registerForActivityResult }
         MaterialAlertDialogBuilder(this)
-            .setTitle("Restaurer la sauvegarde ?")
-            .setMessage("Toutes les données actuelles seront remplacées par celles du fichier.")
-            .setPositiveButton("Restaurer") { _, _ -> Store.fromJson(o); Store.save(); refresh(); snack("✅ Données restaurées") }
-            .setNegativeButton("Annuler", null).show()
+            .setTitle(T("Restaurer la sauvegarde ?"))
+            .setMessage(T("Toutes les données actuelles seront remplacées par celles du fichier."))
+            .setPositiveButton(T("Restaurer")) { _, _ -> Store.fromJson(o); Store.save(); refresh(); snack(T("✅ Données restaurées")) }
+            .setNegativeButton(T("Annuler"), null).show()
     }
 
     fun launchExportJson() { inPicker = true; exportJson.launch("hvn-gestion-${LocalDate.now()}.json") }
@@ -107,18 +111,22 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(C.BG)
             setTitleTextColor(C.TEXT)
             setNavigationIconTint(C.TEXT)
-            menu.add(0, M_SEARCH, 0, "Rechercher").setIcon(android.R.drawable.ic_menu_search)
+            menu.add(0, M_SEARCH, 0, T("Rechercher")).setIcon(android.R.drawable.ic_menu_search)
                 .setShowAsActionFlags(MenuItem.SHOW_AS_ACTION_ALWAYS)
-            menu.add(0, M_CONVERT, 1, "💱 Dollar ⇄ Franc congolais")
-            menu.add(0, M_BUDGETS, 1, "🎯 Budgets")
-            menu.add(0, M_GOALS, 2, "🐷 Objectifs d'épargne")
-            menu.add(0, M_DEBTS, 3, "🤝 Dettes et prêts")
-            menu.add(0, M_RECUR, 4, "🔁 Opérations automatiques")
-            menu.add(0, M_REMIND, 5, "🔔 Rappels")
-            menu.add(0, M_BACKUP, 6, "💾 Sauvegarde et export")
-            menu.add(0, M_PIN, 7, "🔒 Code de verrouillage")
-            menu.add(0, M_COLORS, 8, "🎨 Couleurs de l'appli")
-            menu.add(0, M_SETTINGS, 9, "⚙ Paramètres")
+            menu.add(0, M_ACCOUNTS, 1, T("📱 Mes comptes / Mobile Money"))
+            menu.add(0, M_SMS, 1, T("📩 Importer un SMS Mobile Money"))
+            menu.add(0, M_CONVERT, 1, T("💱 Dollar ⇄ Franc congolais"))
+            menu.add(0, M_BUDGETS, 1, T("🎯 Budgets"))
+            menu.add(0, M_GOALS, 2, T("🐷 Objectifs d'épargne"))
+            menu.add(0, M_DEBTS, 3, T("🤝 Dettes et prêts"))
+            menu.add(0, M_RECUR, 4, T("🔁 Opérations automatiques"))
+            menu.add(0, M_REMIND, 5, T("🔔 Rappels"))
+            menu.add(0, M_LANG, 9, T("🌐 Langue / Language"))
+            menu.add(0, M_ABOUT, 10, T("ℹ️ À propos"))
+            menu.add(0, M_BACKUP, 6, T("💾 Sauvegarde et export"))
+            menu.add(0, M_PIN, 7, T("🔒 Code de verrouillage"))
+            menu.add(0, M_COLORS, 8, T("🎨 Couleurs de l'appli"))
+            menu.add(0, M_SETTINGS, 9, T("⚙ Paramètres"))
             setOnMenuItemClickListener { onMenu(it.itemId); true }
             setNavigationOnClickListener { closePage() }
         }
@@ -130,11 +138,11 @@ class MainActivity : AppCompatActivity() {
         nav = BottomNavigationView(this).apply {
             setBackgroundColor(C.CARD)
             labelVisibilityMode = NavigationBarView.LABEL_VISIBILITY_LABELED
-            menu.add(0, TAB_HOME, 0, "Accueil").setIcon(android.R.drawable.ic_menu_view)
-            menu.add(0, TAB_OPS, 1, "Opérations").setIcon(android.R.drawable.ic_menu_sort_by_size)
-            menu.add(0, TAB_CHARTS, 2, "Graphiques").setIcon(android.R.drawable.ic_menu_gallery)
-            menu.add(0, TAB_PLAN, 3, "Planning").setIcon(android.R.drawable.ic_menu_agenda)
-            menu.add(0, TAB_VISITS, 4, "Visites").setIcon(android.R.drawable.ic_menu_my_calendar)
+            menu.add(0, TAB_HOME, 0, T("Accueil")).setIcon(android.R.drawable.ic_menu_view)
+            menu.add(0, TAB_OPS, 1, T("Opérations")).setIcon(android.R.drawable.ic_menu_sort_by_size)
+            menu.add(0, TAB_CHARTS, 2, T("Graphiques")).setIcon(android.R.drawable.ic_menu_gallery)
+            menu.add(0, TAB_PLAN, 3, T("Planning")).setIcon(android.R.drawable.ic_menu_agenda)
+            menu.add(0, TAB_VISITS, 4, T("Visites")).setIcon(android.R.drawable.ic_menu_my_calendar)
             setOnItemSelectedListener { tab = it.itemId; page = null; refresh(); true }
             setOnItemReselectedListener { if (page != null) { page = null; refresh() } }
         }
@@ -168,6 +176,25 @@ class MainActivity : AppCompatActivity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
         }
         Reminders.scheduleAll(this)
+
+        // Premier lancement : langue, monnaie, taux, soldes de départ
+        if (!Store.onboarded && Store.transactions.isEmpty()) Dialogs.welcome(this)
+        else Store.onboarded = true
+
+        handleShare(intent)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handleShare(intent)
+    }
+
+    /** SMS partagé depuis l'appli Messages (Partager → HVN GESTION). */
+    private fun handleShare(i: android.content.Intent?) {
+        if (i?.action != android.content.Intent.ACTION_SEND) return
+        val text = i.getStringExtra(android.content.Intent.EXTRA_TEXT) ?: return
+        i.action = null
+        content.post { Dialogs.smsImport(this, text) }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -187,7 +214,7 @@ class MainActivity : AppCompatActivity() {
         val created = Store.applyRecurring()
         if (created.isNotEmpty()) {
             refresh()
-            snack("🔁 ${created.size} opération(s) automatique(s) ajoutée(s) : " +
+            snack(TF("🔁 {0} opération(s) automatique(s) ajoutée(s) : ", created.size) +
                 created.map { it.category }.distinct().joinToString(", "))
         }
     }
@@ -202,7 +229,7 @@ class MainActivity : AppCompatActivity() {
         if (lockDialog?.isShowing == true) return
         content.visibility = View.INVISIBLE
         val box = vbox(20)
-        box.addView(label("🔒 Entrez votre code", 16f, C.TEXT, true))
+        box.addView(label(T("🔒 Entrez votre code"), 16f, C.TEXT, true))
         val pin = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
             gravity = Gravity.CENTER
@@ -212,7 +239,7 @@ class MainActivity : AppCompatActivity() {
         val dlg = MaterialAlertDialogBuilder(this)
             .setView(box)
             .setCancelable(false)
-            .setPositiveButton("Déverrouiller", null)
+            .setPositiveButton(T("Déverrouiller"), null)
             .create()
         dlg.setOnShowListener {
             dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -222,7 +249,7 @@ class MainActivity : AppCompatActivity() {
                     dlg.dismiss()
                 } else {
                     pin.setText("")
-                    pin.error = "Code incorrect"
+                    pin.error = T("Code incorrect")
                 }
             }
         }
@@ -234,6 +261,8 @@ class MainActivity : AppCompatActivity() {
     private fun onMenu(id: Int) {
         when (id) {
             M_SETTINGS -> Dialogs.settings(this)
+            M_SMS -> Dialogs.smsImport(this, null)
+            M_LANG -> Dialogs.language(this)
             M_PIN -> Dialogs.pin(this)
             M_COLORS -> Dialogs.colors(this)
             else -> { page = id; refresh() }
@@ -272,19 +301,21 @@ class MainActivity : AppCompatActivity() {
         fab = null
 
         val (title, screen) = when (page) {
-            M_SEARCH -> "Rechercher" to searchPage()
-            M_CONVERT -> "Dollar ⇄ Franc congolais" to converterPage()
-            M_BUDGETS -> "Budgets du mois" to budgetsPage()
-            M_GOALS -> "Objectifs d'épargne" to goalsPage()
-            M_DEBTS -> "Dettes et prêts" to debtsPage()
-            M_RECUR -> "Opérations automatiques" to recurringPage()
-            M_REMIND -> "Rappels" to remindersPage()
-            M_BACKUP -> "Sauvegarde et export" to backupPage()
+            M_SEARCH -> T("Rechercher") to searchPage()
+            M_CONVERT -> T("Dollar ⇄ Franc congolais") to converterPage()
+            M_BUDGETS -> T("Budgets du mois") to budgetsPage()
+            M_GOALS -> T("Objectifs d'épargne") to goalsPage()
+            M_DEBTS -> T("Dettes et prêts") to debtsPage()
+            M_RECUR -> T("Opérations automatiques") to recurringPage()
+            M_ACCOUNTS -> T("Mes comptes") to accountsPage()
+            M_ABOUT -> T("À propos") to aboutPage()
+            M_REMIND -> T("Rappels") to remindersPage()
+            M_BACKUP -> T("Sauvegarde et export") to backupPage()
             else -> when (tab) {
-                TAB_OPS -> "Mes opérations" to opsScreen()
-                TAB_CHARTS -> "Mon évolution 📊" to chartsScreen()
-                TAB_PLAN -> "Planning de la journée" to planningScreen()
-                TAB_VISITS -> "Visites des amis" to visitsScreen()
+                TAB_OPS -> T("Mes opérations") to opsScreen()
+                TAB_CHARTS -> T("Mon évolution 📊") to chartsScreen()
+                TAB_PLAN -> T("Planning de la journée") to planningScreen()
+                TAB_VISITS -> T("Visites des amis") to visitsScreen()
                 else -> "HVN GESTION" to homeScreen()
             }
         }
@@ -297,15 +328,16 @@ class MainActivity : AppCompatActivity() {
         renderedKey = key
 
         val fabText: String? = when (page) {
-            M_GOALS -> "Objectif"
-            M_DEBTS -> "Dette / prêt"
-            M_RECUR -> "Automatique"
+            M_GOALS -> T("Objectif")
+            M_DEBTS -> T("Dette / prêt")
+            M_RECUR -> T("Automatique")
+            M_ACCOUNTS -> T("Compte")
             M_BUDGETS -> null
             null -> when (tab) {
                 TAB_CHARTS -> null
-                TAB_PLAN -> "Tâche"
-                TAB_VISITS -> "Visite"
-                else -> "Ajouter"
+                TAB_PLAN -> T("Tâche")
+                TAB_VISITS -> T("Visite")
+                else -> T("Ajouter")
             }
             else -> null
         }
@@ -316,6 +348,7 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener {
                     when (page) {
                         M_GOALS -> Dialogs.goal(this@MainActivity, null)
+                        M_ACCOUNTS -> Dialogs.account(this@MainActivity, null)
                         M_DEBTS -> Dialogs.debt(this@MainActivity, null)
                         M_RECUR -> Dialogs.transaction(this@MainActivity, null, Kind.DEPENSE, repeat = true)
                         else -> when (tab) {
@@ -351,6 +384,10 @@ class MainActivity : AppCompatActivity() {
         const val M_SETTINGS = 28
         const val M_CONVERT = 29
         const val M_COLORS = 30
+        const val M_ACCOUNTS = 31
+        const val M_SMS = 32
+        const val M_LANG = 33
+        const val M_ABOUT = 34
     }
 }
 

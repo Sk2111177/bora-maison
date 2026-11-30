@@ -1,4 +1,4 @@
-# HVN GESTION — gestion des dépenses, planning et visites (Android)
+# HVN GESTION — budget, Mobile Money, planning et visites (Android)
 
 Application Android hors ligne (toutes les données restent dans le téléphone).
 
@@ -11,6 +11,19 @@ Application Android hors ligne (toutes les données restent dans le téléphone)
 | **Graphiques 📊** | Bougies façon **bourse / Forex** de l'argent disponible (1 bougie = 1 mois), barres entrées/sorties, courbe de l'épargne, % du revenu épargné, anneau de répartition des dépenses, anneau « pour qui je dépense ». Période : 3, 6, 12 mois ou tout. |
 | **Planning** | To-do list de la journée : heure facultative, case à cocher, barre de progression, report des tâches non faites au lendemain. |
 | **Visites** | Calendrier du mois (point jaune = visite prévue), visites du jour choisi, prochaines visites, amis qui viennent le plus. |
+
+## Version 4 — Mobile Money, anglais, publication
+- **📱 Comptes** (menu ⋮ > Mes comptes) : Espèces, M-Pesa, Orange Money, Airtel Money (+ banque, autres).
+  Solde de départ, solde actuel, entrées/sorties du mois. Chaque opération indique le compte utilisé.
+- **⇄ Transferts** entre comptes (retrait chez un agent, dépôt…) avec **frais** comptés comme dépense.
+- **📩 Import de SMS** : dans Messages, *Partager → HVN GESTION* (ou copier puis « Coller un SMS »).
+  L'appli détecte l'opérateur, le montant ($ ou FC), les frais, reçu/envoyé/retrait/dépôt — puis vous vérifiez.
+  Aucune permission SMS n'est demandée.
+- **🌐 Langue** : français ou anglais (menu ⋮ > Langue / Language).
+- **👋 Premier lancement** : langue, monnaie, taux, soldes de départ.
+- **💾 Rappel de sauvegarde** mensuel + date de la dernière sauvegarde.
+- **ℹ️ À propos** : version, confidentialité, astuces. Voir aussi `CONFIDENTIALITE.md` et `PLAY-STORE.md`.
+- APK signé avec une **clé de test fixe** : les prochaines versions s'installent par-dessus sans perte.
 
 ## Dollar ⇄ franc congolais (version 3)
 - Taux par défaut : **1 $ = 2 400 FC**, modifiable (menu ⋮ > 💱, Paramètres, ou directement dans la saisie).

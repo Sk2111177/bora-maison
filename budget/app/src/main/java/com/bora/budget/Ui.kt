@@ -74,12 +74,13 @@ object Palettes {
 
 object Fmt {
     private val FR = Locale.FRENCH
+    private val LOC: Locale get() = L.locale
     private val num = DecimalFormat("#,##0.##", DecimalFormatSymbols(FR).apply { groupingSeparator = ' ' })
-    private val monthF = DateTimeFormatter.ofPattern("MMMM yyyy", FR)
-    private val shortMonthF = DateTimeFormatter.ofPattern("MMM yy", FR)
-    private val dayF = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", FR)
-    private val shortDayF = DateTimeFormatter.ofPattern("EEE d MMM", FR)
-    private val dateYearF = DateTimeFormatter.ofPattern("d MMM yyyy", FR)
+    private val monthF get() = DateTimeFormatter.ofPattern("MMMM yyyy", LOC)
+    private val shortMonthF get() = DateTimeFormatter.ofPattern("MMM yy", LOC)
+    private val dayF get() = DateTimeFormatter.ofPattern(if (L.isEn) "EEEE, MMMM d, yyyy" else "EEEE d MMMM yyyy", LOC)
+    private val shortDayF get() = DateTimeFormatter.ofPattern(if (L.isEn) "EEE, MMM d" else "EEE d MMM", LOC)
+    private val dateYearF get() = DateTimeFormatter.ofPattern(if (L.isEn) "MMM d, yyyy" else "d MMM yyyy", LOC)
 
     fun money(v: Double): String = num.format(v) + " " + Store.currency
     fun signed(v: Double): String = (if (v > 0) "+" else if (v < 0) "−" else "") + money(abs(v))
@@ -109,7 +110,7 @@ object Fmt {
     fun shortDay(d: LocalDate): String = d.format(shortDayF).cap()
     fun dateYear(d: LocalDate): String = d.format(dateYearF)
 
-    private fun String.cap() = replaceFirstChar { it.titlecase(FR) }
+    private fun String.cap() = replaceFirstChar { it.titlecase(LOC) }
 }
 
 fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density).roundToInt()

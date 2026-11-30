@@ -15,6 +15,11 @@ jobs:
     defaults:
       run:
         working-directory: budget
+    env:
+      HVN_KEYSTORE_BASE64: ${{ secrets.HVN_KEYSTORE_BASE64 }}
+      HVN_KEYSTORE_PASSWORD: ${{ secrets.HVN_KEYSTORE_PASSWORD }}
+      HVN_KEY_ALIAS: ${{ secrets.HVN_KEY_ALIAS }}
+      HVN_KEY_PASSWORD: ${{ secrets.HVN_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 
@@ -50,3 +55,19 @@ jobs:
           body: Téléchargez HVN-GESTION.apk sur votre téléphone Android et ouvrez-le pour l'installer (autorisez « sources inconnues » si demandé).
           files: HVN-GESTION.apk
           make_latest: false
+
+      # Version Play Store (.aab) : seulement si la clé de publication est enregistrée dans les secrets GitHub
+      - name: Construire la version Play Store
+        if: ${{ env.HVN_KEYSTORE_BASE64 != '' }}
+        run: |
+          echo "$HVN_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.keystore"
+          export HVN_KEYSTORE_FILE="$RUNNER_TEMP/upload.keystore"
+          gradle bundleRelease
+          cp app/build/outputs/bundle/release/app-release.aab ../HVN-GESTION-playstore.aab
+
+      - name: Garder la version Play Store (onglet Actions, privé)
+        if: ${{ env.HVN_KEYSTORE_BASE64 != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: HVN-GESTION-playstore-aab
+          path: HVN-GESTION-playstore.aab

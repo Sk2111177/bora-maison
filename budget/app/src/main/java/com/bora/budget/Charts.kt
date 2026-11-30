@@ -68,7 +68,7 @@ abstract class ChartView(ctx: Context) : View(ctx) {
 
     protected fun drawEmpty(c: Canvas) {
         axisText.textAlign = Paint.Align.CENTER
-        c.drawText("Pas encore de données", width / 2f, height / 2f, axisText)
+        c.drawText(T("Pas encore de données"), width / 2f, height / 2f, axisText)
         axisText.textAlign = Paint.Align.LEFT
     }
 
@@ -232,7 +232,7 @@ class MonthCalendarView(ctx: Context) : View(ctx) {
         val cw = width / 7f
         val ch = (height - headerH) / 6f
         txt.textSize = context.dpf(12f); txt.color = C.MUTED; txt.isFakeBoldText = true
-        listOf("L", "M", "M", "J", "V", "S", "D").forEachIndexed { i, s ->
+        (if (L.isEn) listOf("M", "T", "W", "T", "F", "S", "S") else listOf("L", "M", "M", "J", "V", "S", "D")).forEachIndexed { i, s ->
             c.drawText(s, cw * (i + 0.5f), headerH * 0.7f, txt)
         }
         val today = LocalDate.now()
