@@ -1,0 +1,52 @@
+name: Construire l'APK BORA Budget
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["budget/**", ".github/workflows/build-budget.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: budget
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Accepter les licences Android
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Compiler l'application
+        run: gradle assembleDebug --stacktrace
+
+      - name: Renommer l'APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk ../BORA-Budget.apk
+
+      - name: Garder l'APK (onglet Actions)
+        uses: actions/upload-artifact@v4
+        with:
+          name: BORA-Budget-apk
+          path: BORA-Budget.apk
+
+      - name: Publier l'APK (lien de téléchargement direct)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: budget-apk
+          name: BORA Budget — dernière version
+          body: Téléchargez BORA-Budget.apk sur votre téléphone Android et ouvrez-le pour l'installer (autorisez « sources inconnues » si demandé).
+          files: BORA-Budget.apk
+          make_latest: false

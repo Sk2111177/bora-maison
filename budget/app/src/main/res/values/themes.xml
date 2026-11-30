@@ -1,0 +1,17 @@
+<resources>
+    <!-- Thème sombre façon « écran de trading » -->
+    <style name="Theme.Budget" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#26A69A</item>
+        <item name="colorOnPrimary">#04211E</item>
+        <item name="colorPrimaryContainer">#0F3D38</item>
+        <item name="colorOnPrimaryContainer">#B2F5EA</item>
+        <item name="colorSecondaryContainer">#1E3A5F</item>
+        <item name="colorOnSecondaryContainer">#E3F2FD</item>
+        <item name="colorSurface">#131C2E</item>
+        <item name="colorSurfaceContainer">#131C2E</item>
+        <item name="colorSurfaceContainerHigh">#1A2438</item>
+        <item name="android:windowBackground">#0B1220</item>
+        <item name="android:statusBarColor">#0B1220</item>
+        <item name="android:navigationBarColor">#131C2E</item>
+    </style>
+</resources>

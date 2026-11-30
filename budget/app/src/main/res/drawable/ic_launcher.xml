@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icône : bougies vertes/rouges sur fond bleu nuit -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#0B1220" android:pathData="M8,8h92v92h-92z"/>
+    <path android:strokeColor="#26A69A" android:strokeWidth="3" android:pathData="M30,40V80"/>
+    <path android:fillColor="#26A69A" android:pathData="M24,50h12v22h-12z"/>
+    <path android:strokeColor="#EF5350" android:strokeWidth="3" android:pathData="M54,30V70"/>
+    <path android:fillColor="#EF5350" android:pathData="M48,38h12v20h-12z"/>
+    <path android:strokeColor="#26A69A" android:strokeWidth="3" android:pathData="M78,22V62"/>
+    <path android:fillColor="#26A69A" android:pathData="M72,28h12v26h-12z"/>
+    <path android:strokeColor="#FFCA28" android:strokeWidth="3" android:pathData="M20,86L42,74L62,80L90,60"/>
+</vector>
