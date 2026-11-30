@@ -76,10 +76,10 @@ object Dialogs {
     }
 
     /** Champ montant avec choix de la monnaie (FC ou $) et conversion automatique au taux du jour. */
-    private class MoneyInput(val field: EditText, private val usdMode: () -> Boolean, private val existingFc: Double?, private val existingUsd: Double) {
+    private class MoneyInput(val input: EditText, private val usdMode: () -> Boolean, private val existingFc: Double?, private val existingUsd: Double) {
         val isUsd: Boolean get() = usdMode()
         /** Montant saisi, dans la monnaie choisie. */
-        val typed: Double? get() = Dialogs.parseAmount(field)
+        val typed: Double? get() = Dialogs.parseAmount(input)
         /** Montant en monnaie locale (converti si saisi en $). */
         val local: Double?
             get() {
@@ -227,7 +227,7 @@ object Dialogs {
         box.addView(chips)
 
         val money = moneyInput(box, existing?.amount, existing?.usd ?: 0.0)
-        val amount = money.field
+        val amount = money.input
 
         box.addView(small("Catégorie"))
         var category = spinner(kind.categories, existing?.category ?: if (presetGoal != null) "Projet" else null)
@@ -492,7 +492,7 @@ object Dialogs {
         }
         box.addView(person)
         val money = moneyInput(box, existing?.amount, existing?.usd ?: 0.0)
-        val amount = money.field
+        val amount = money.input
         val dateBtn = outlinedButton("📅  Le " + Fmt.day(date)) {}
         dateBtn.setOnClickListener { pickDate(date) { date = it; dateBtn.text = "📅  Le " + Fmt.day(it) } }
         box.addView(dateBtn, lp().apply { topMargin = dp(10) })
