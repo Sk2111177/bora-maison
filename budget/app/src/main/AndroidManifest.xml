@@ -3,6 +3,8 @@
 
     <!-- Rappels : notifications + reprogrammation au redémarrage du téléphone -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Internet : graphiques TradingView (Premium) et taux du dollar automatique -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <application
         android:allowBackup="true"

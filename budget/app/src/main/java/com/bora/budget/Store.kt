@@ -110,6 +110,30 @@ data class Transfer(
     val usd: Double = 0.0
 )
 
+/** Un trade du journal de trading (Premium). Montants en dollars. */
+data class Trade(
+    val id: Long,
+    val date: LocalDate,
+    val pair: String,
+    val buy: Boolean,
+    val lot: Double,
+    val entry: Double?,
+    val sl: Double?,
+    val tp: Double?,
+    val exit: Double?,
+    val pnl: Double?,          // résultat en $ (null = trade encore ouvert)
+    val strategy: String,
+    val emotion: String,
+    val note: String,
+    val rulesOk: Boolean,
+    val image: String          // capture du graphique (adresse du fichier), "" si aucune
+) {
+    val closed: Boolean get() = pnl != null
+    /** Rapport gain/risque prévu (distance TP / distance SL). */
+    val plannedRR: Double?
+        get() = if (entry != null && sl != null && tp != null && entry != sl) kotlin.math.abs(tp - entry) / kotlin.math.abs(entry - sl) else null
+}
+
 const val ME = "Moi"
 const val CASH = "cash"
 const val TOTAL_BUDGET = "*TOTAL*"
@@ -127,6 +151,12 @@ object Store {
     val budgets = mutableMapOf<String, Double>()   // catégorie -> plafond mensuel
     val accounts = mutableListOf<Account>()
     val transfers = mutableListOf<Transfer>()
+    val trades = mutableListOf<Trade>()
+    val tradingRules = mutableListOf<String>()
+    var tradingCapital = 0.0
+
+    /** Taux du dollar mis à jour automatiquement par internet. */
+    var rateAuto = false
     val people = mutableListOf<String>()
     var currency = "FC"
 
@@ -217,6 +247,16 @@ object Store {
     }
 
     fun upsert(t: Transfer) { transfers.removeAll { it.id == t.id }; transfers.add(t); save() }
+    fun upsert(t: Trade) { trades.removeAll { it.id == t.id }; trades.add(t); save() }
+    fun delete(t: Trade) { trades.removeAll { it.id == t.id }; save() }
+
+    val defaultRules = listOf(
+        "J'ai placé un stop loss", "Je risque 2 % du capital ou moins", "Le trade suit ma stratégie",
+        "Je ne trade pas sous le coup de l'émotion", "Pas d'annonce économique importante dans l'heure"
+    )
+
+    /** Accès direct aux préférences (Premium, administrateur). */
+    val sp: SharedPreferences get() = prefs
     fun delete(t: Transfer) { transfers.removeAll { it.id == t.id }; save() }
 
     fun savingsAt(d: LocalDate): Double =
@@ -314,6 +354,17 @@ object Store {
         o.put("rateDate", rateDate?.toEpochDay() ?: -1L)
         o.put("theme", theme)
         o.put("lang", lang)
+        o.put("rateAuto", rateAuto)
+        o.put("tradingCapital", tradingCapital)
+        o.put("tradingRules", JSONArray(tradingRules))
+        o.put("trades", JSONArray().apply {
+            trades.forEach {
+                put(JSONObject().put("id", it.id).put("d", it.date.toEpochDay()).put("pair", it.pair).put("buy", it.buy)
+                    .put("lot", it.lot).put("en", it.entry ?: JSONObject.NULL).put("sl", it.sl ?: JSONObject.NULL)
+                    .put("tp", it.tp ?: JSONObject.NULL).put("ex", it.exit ?: JSONObject.NULL).put("pnl", it.pnl ?: JSONObject.NULL)
+                    .put("st", it.strategy).put("emo", it.emotion).put("n", it.note).put("ok", it.rulesOk).put("img", it.image))
+            }
+        })
         o.put("lastBackup", lastBackup?.toEpochDay() ?: -1L)
         o.put("lastAccount", lastAccount)
         o.put("accounts", JSONArray().apply {
@@ -381,6 +432,20 @@ object Store {
         rateDate = o.optLong("rateDate", -1L).takeIf { it >= 0 }?.let { LocalDate.ofEpochDay(it) }
         theme = o.optString("theme", "or")
         lang = o.optString("lang", lang)
+        rateAuto = o.optBoolean("rateAuto", false)
+        tradingCapital = o.optDouble("tradingCapital", 0.0)
+        trades.clear(); tradingRules.clear()
+        o.optJSONArray("tradingRules")?.let { a -> for (i in 0 until a.length()) tradingRules.add(a.getString(i)) }
+        if (tradingRules.isEmpty()) tradingRules.addAll(defaultRules)
+        fun JSONObject.dbl(k: String): Double? = if (isNull(k) || !has(k)) null else optDouble(k)
+        o.optJSONArray("trades")?.let { a ->
+            for (i in 0 until a.length()) runCatching {
+                val x = a.getJSONObject(i)
+                trades.add(Trade(x.getLong("id"), LocalDate.ofEpochDay(x.getLong("d")), x.getString("pair"), x.optBoolean("buy", true),
+                    x.optDouble("lot", 0.0), x.dbl("en"), x.dbl("sl"), x.dbl("tp"), x.dbl("ex"), x.dbl("pnl"),
+                    x.optString("st", ""), x.optString("emo", ""), x.optString("n", ""), x.optBoolean("ok", false), x.optString("img", "")))
+            }
+        }
         lastBackup = o.optLong("lastBackup", -1L).takeIf { it >= 0 }?.let { LocalDate.ofEpochDay(it) }
         lastAccount = o.optString("lastAccount", CASH)
         o.optJSONArray("accounts")?.let { a ->

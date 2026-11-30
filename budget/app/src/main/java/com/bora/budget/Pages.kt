@@ -336,6 +336,25 @@ fun MainActivity.converterPage(): View {
     top.addView(label("1 $ = ${Fmt.number(Store.rate)} $cur", 26f, C.ACCENT, true))
     top.addView(label(Store.rateDate?.let { T("Mis à jour le ") + Fmt.day(it) } ?: T("Taux par défaut — modifiez-le selon le marché"), 12f, C.MUTED))
     top.addView(outlinedButton(T("✏️ Modifier le taux")) { Dialogs.rate(this) }, lp().apply { topMargin = dp(8) })
+    top.addView(outlinedButton(T("🌐 Taux du jour sur internet")) {
+        toast(T("Recherche du taux…"))
+        RateFetcher.fetch { r ->
+            if (r == null) snack(T("Pas de connexion internet"))
+            else MaterialAlertDialogBuilder(this)
+                .setTitle(T("🌐 Taux officiel trouvé"))
+                .setMessage(TF("1 $ = {0} FC (taux officiel du jour). Le taux de la rue peut être différent. Utiliser ce taux ?", Fmt.number(Math.round(r * 100) / 100.0)))
+                .setPositiveButton(T("Utiliser")) { _, _ ->
+                    Store.rate = Math.round(r * 100) / 100.0; Store.rateDate = LocalDate.now(); Store.save(); refresh()
+                }
+                .setNegativeButton(T("Garder mon taux"), null).show()
+        }
+    })
+    top.addView(MaterialSwitch(this).apply {
+        text = T("Mettre à jour automatiquement chaque jour (internet)")
+        isChecked = Store.rateAuto
+        setTextColor(C.TEXT); textSize = 13f
+        setOnCheckedChangeListener { _, ch -> Store.rateAuto = ch; Store.save() }
+    })
     root.addView(card(top))
 
     // --- Calculatrice dans les deux sens
@@ -420,10 +439,10 @@ fun MainActivity.aboutPage(): View {
     val priv = vbox()
     priv.addView(sectionTitle(T("🔒 Confidentialité")))
     priv.addView(label(T("• Vos données restent uniquement dans votre téléphone.\n") +
-        T("• L'appli n'a pas besoin d'internet et n'envoie rien à personne : aucun compte, aucune publicité, aucun suivi.\n") +
+        T("• Internet sert seulement aux graphiques TradingView (Premium) et au taux du dollar si vous le demandez. Aucune donnée personnelle n'est envoyée : aucun compte, aucune publicité, aucun suivi.\n") +
         T("• Les SMS ne sont jamais lus automatiquement : vous choisissez le message à importer.\n") +
         T("• Les sauvegardes sont des fichiers que vous gardez vous-même.\n") +
-        T("• Autorisations : notifications (rappels) et redémarrage du téléphone (reprogrammer les rappels)."), 13f, C.TEXT))
+        T("• Autorisations : notifications (rappels), redémarrage du téléphone (reprogrammer les rappels) et internet (graphiques, taux)."), 13f, C.TEXT))
     root.addView(card(priv))
 
     val tips = vbox()

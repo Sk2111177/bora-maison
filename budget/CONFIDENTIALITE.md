@@ -8,13 +8,16 @@
 
 - Toutes les informations saisies (revenus, dépenses, épargne, dons, comptes Mobile Money, dettes, tâches,
   visites, personnes) sont enregistrées **uniquement sur votre téléphone**.
-- L'application **ne se connecte pas à internet** et n'envoie aucune donnée à l'éditeur ni à des tiers.
-  Aucun compte, aucune publicité, aucun outil de statistiques ou de suivi.
+- **Internet** n'est utilisé que pour : (1) afficher les graphiques et l'analyse technique **TradingView**
+  (section Trading Premium) — ces pages sont chargées depuis tradingview.com, soumis à sa propre politique de
+  confidentialité ; (2) récupérer le **taux officiel du dollar** sur open.er-api.com, si vous le demandez.
+  Aucune de vos données personnelles ou financières n'est envoyée. Aucun compte, aucune publicité, aucun suivi.
 - **SMS** : l'application ne demande pas l'autorisation de lire vos SMS. Seul le texte que vous collez
   ou partagez volontairement vers l'application est analysé, sur le téléphone.
 - **Sauvegardes** : les fichiers de sauvegarde et d'export sont créés à votre demande et restent sous votre
   contrôle (vous choisissez où les enregistrer). Ils contiennent vos données en clair : gardez-les en lieu sûr.
-- **Autorisations** : notifications (rappels) et démarrage du téléphone (reprogrammer les rappels).
+- **Autorisations** : notifications (rappels), démarrage du téléphone (reprogrammer les rappels), internet (voir ci-dessus).
+- **Premium** : le code d'activation est lié à un identifiant du téléphone calculé sur place ; il n'est envoyé nulle part.
 - **Suppression** : désinstaller l'application supprime toutes ses données du téléphone.
 - **Contact** : pour toute question, écrivez à l'adresse indiquée sur la fiche Google Play de l'application.
 
@@ -24,12 +27,14 @@
 
 - Everything you enter (income, expenses, savings, donations, Mobile Money accounts, debts, tasks, visits,
   people) is stored **only on your phone**.
-- The app **does not connect to the internet** and sends no data to the developer or third parties.
-  No account, no ads, no analytics or tracking.
+- **Internet** is only used to (1) display **TradingView** charts and technical analysis (Premium Trading
+  section), loaded from tradingview.com under its own privacy policy, and (2) fetch the **official dollar rate**
+  from open.er-api.com when you ask. None of your personal or financial data is sent. No account, no ads, no tracking.
 - **SMS**: the app does not request permission to read your SMS. Only the text you choose to paste or share
   into the app is analysed, on the device.
 - **Backups**: backup and export files are created on your request and stay under your control.
   They contain your data unencrypted: keep them somewhere safe.
-- **Permissions**: notifications (reminders) and boot completed (reschedule reminders).
+- **Permissions**: notifications (reminders), boot completed (reschedule reminders), internet (see above).
+- **Premium**: the activation code is tied to a device identifier computed on the phone; it is never sent anywhere.
 - **Deletion**: uninstalling the app deletes all its data from the phone.
 - **Contact**: see the e-mail address on the app's Google Play listing.

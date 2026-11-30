@@ -20,6 +20,7 @@ jobs:
       HVN_KEYSTORE_PASSWORD: ${{ secrets.HVN_KEYSTORE_PASSWORD }}
       HVN_KEY_ALIAS: ${{ secrets.HVN_KEY_ALIAS }}
       HVN_KEY_PASSWORD: ${{ secrets.HVN_KEY_PASSWORD }}
+      HVN_PREMIUM_SECRET: ${{ secrets.HVN_PREMIUM_SECRET }}
     steps:
       - uses: actions/checkout@v4
 

@@ -825,4 +825,209 @@ object Dialogs {
     fun dailyTime(act: MainActivity) = with(act) {
         pickTime(Store.remindDailyTime) { Store.remindDailyTime = it; Store.save(); refresh() }
     }
+
+    // ================================================================== TRADING (Premium)
+
+    private fun MainActivity.priceField(hint: String, v: Double?, signed: Boolean = false) = EditText(this).apply {
+        this.hint = hint
+        setText(v?.let { java.math.BigDecimal(it).stripTrailingZeros().toPlainString() } ?: "")
+        inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or (if (signed) InputType.TYPE_NUMBER_FLAG_SIGNED else 0)
+    }
+
+    private fun num(e: EditText): Double? = e.text.toString().replace(" ", "").replace(',', '.').toDoubleOrNull()
+
+    /** Estimation du résultat en $ d'après le prix d'entrée, de sortie et le lot (compte en dollars). */
+    fun estimatePnl(pair: String, buy: Boolean, lot: Double, entry: Double, exit: Double): Double {
+        val p = pair.uppercase().replace(" ", "")
+        val diff = (exit - entry) * (if (buy) 1 else -1)
+        val v = when {
+            p.contains("XAU") || p.contains("GOLD") || p.startsWith("OR") -> diff * 100 * lot
+            p.contains("JPY") -> diff / 0.01 * (1000.0 / exit) * lot
+            p.startsWith("USD") -> diff / 0.0001 * (10.0 / exit) * lot
+            p.contains("BTC") -> diff * lot
+            else -> diff / 0.0001 * 10 * lot
+        }
+        return Math.round(v * 100) / 100.0
+    }
+
+    fun trade(act: MainActivity, existing: Trade?): Unit = with(act) {
+        var date = existing?.date ?: LocalDate.now()
+        var buy = existing?.buy ?: true
+        var emotion = existing?.emotion ?: ""
+        var image = existing?.image ?: ""
+        val box = vbox(20)
+
+        val preview = android.widget.ImageView(this).apply { adjustViewBounds = true; maxHeight = dp(220) }
+        fun showImage() {
+            preview.visibility = if (image.isEmpty()) View.GONE else View.VISIBLE
+            if (image.isNotEmpty()) runCatching { preview.setImageURI(android.net.Uri.parse(image)) }
+        }
+        box.addView(preview); showImage()
+
+        val pair = AutoCompleteTextView(this).apply {
+            hint = T("Paire (ex. EUR/USD, XAU/USD)")
+            setText(existing?.pair ?: "")
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+            threshold = 1
+            setAdapter(ArrayAdapter(this@with, android.R.layout.simple_dropdown_item_1line, pairNames()))
+        }
+        box.addView(pair)
+        val sideChips = ChipGroup(this).apply { isSingleSelection = true; isSelectionRequired = true }
+        val buyChip = Chip(this).apply { id = View.generateViewId(); text = T("📈 ACHAT"); isCheckable = true; isChecked = buy }
+        val sellChip = Chip(this).apply { id = View.generateViewId(); text = T("📉 VENTE"); isCheckable = true; isChecked = !buy }
+        sideChips.addView(buyChip); sideChips.addView(sellChip)
+        sideChips.setOnCheckedStateChangeListener { _, ids -> buy = ids.firstOrNull() == buyChip.id }
+        box.addView(sideChips)
+
+        val lot = priceField(T("Taille du lot (ex. 0.10)"), existing?.lot)
+        val entry = priceField(T("Prix d'entrée"), existing?.entry)
+        val sl = priceField(T("Stop loss (prix)"), existing?.sl)
+        val tp = priceField(T("Take profit / objectif (prix)"), existing?.tp)
+        val exit = priceField(T("Prix de sortie (vide si en cours)"), existing?.exit)
+        listOf(lot, entry, sl, tp, exit).forEach { box.addView(it) }
+
+        box.addView(small(T("Résultat en dollars (négatif si perte, vide si le trade est encore ouvert)")))
+        val pnlRow = hbox()
+        val pnl = priceField(T("Résultat ($)"), existing?.pnl, signed = true)
+        pnlRow.addView(pnl, lp(0, WRAP, 1f))
+        pnlRow.addView(textButton(T("≈ Estimer")) {
+            val l = num(lot); val e = num(entry); val x = num(exit)
+            if (l == null || e == null || x == null) toast(T("Entrez le lot, le prix d'entrée et le prix de sortie"))
+            else pnl.setText(estimatePnl(pair.text.toString(), buy, l, e, x).toString())
+        })
+        box.addView(pnlRow)
+
+        val dateBtn = outlinedButton("📅  " + Fmt.day(date)) {}
+        dateBtn.setOnClickListener { pickDate(date) { date = it; dateBtn.text = "📅  " + Fmt.day(it) } }
+        box.addView(dateBtn, lp().apply { topMargin = dp(10) })
+
+        val strategy = AutoCompleteTextView(this).apply {
+            hint = T("Stratégie (ex. Cassure, Support/résistance)")
+            setText(existing?.strategy ?: "")
+            threshold = 1
+            setAdapter(ArrayAdapter(this@with, android.R.layout.simple_dropdown_item_1line, strategyNames()))
+        }
+        box.addView(strategy)
+
+        box.addView(small(T("Mon émotion")))
+        val emoChips = ChipGroup(this).apply { isSingleSelection = true }
+        val emoIds = mutableMapOf<Int, String>()
+        EMOTION_LIST.forEach { e ->
+            val c = Chip(this).apply { id = View.generateViewId(); text = T(e); isCheckable = true; isChecked = e == emotion }
+            emoIds[c.id] = e; emoChips.addView(c)
+        }
+        emoChips.setOnCheckedStateChangeListener { _, ids -> emotion = ids.firstOrNull()?.let { emoIds[it] } ?: "" }
+        box.addView(emoChips)
+
+        box.addView(small(T("Mes règles (cochez celles respectées)")))
+        val checks = ruleCheckboxes(box, existing?.rulesOk ?: false)
+
+        val note = field(T("Note : pourquoi ce trade, ce que j'ai appris…"), existing?.note ?: "")
+        box.addView(note)
+        box.addView(outlinedButton(T("📷 Capture du graphique")) {
+            pickImage { uri -> image = uri; showImage() }
+        })
+
+        val b = MaterialAlertDialogBuilder(this)
+            .setTitle(if (existing == null) T("Nouveau trade") else T("Modifier le trade"))
+            .setView(scroll(box))
+            .setPositiveButton(T("Enregistrer"), null)
+            .setNegativeButton(T("Annuler"), null)
+        if (existing != null) b.setNeutralButton(T("Supprimer"), null)
+        val dlg = b.show()
+        dlg.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            val pr = pair.text.toString().trim().uppercase()
+            if (pr.isEmpty()) { pair.error = T("Indiquez la paire"); return@setOnClickListener }
+            val l = num(lot)
+            if (l == null || l <= 0) { lot.error = T("Indiquez la taille du lot"); return@setOnClickListener }
+            var result = num(pnl)
+            val ex = num(exit); val en = num(entry)
+            if (result == null && ex != null && en != null) result = estimatePnl(pr, buy, l, en, ex)
+            Store.upsert(Trade(existing?.id ?: Store.newId(), date, pr, buy, l, en, num(sl), num(tp), ex, result,
+                strategy.text.toString().trim(), emotion, note.text.toString().trim(),
+                checks.isNotEmpty() && checks.all { it.isChecked }, image))
+            dlg.dismiss(); refresh()
+            if (checks.isNotEmpty() && !checks.all { it.isChecked }) snack(T("⚠️ Trade enregistré sans respecter toutes vos règles"))
+        }
+        if (existing != null) dlg.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
+            Store.delete(existing); dlg.dismiss(); refresh()
+            snack(T("Trade supprimé"), T("ANNULER")) { Store.upsert(existing); refresh() }
+        }
+    }
+
+    fun tradingCapital(act: MainActivity): Unit = with(act) {
+        val box = vbox(20)
+        box.addView(label(T("Combien aviez-vous sur votre compte de trading au départ (en dollars) ?"), 14f))
+        val f = priceField(T("Capital de départ ($)"), Store.tradingCapital.takeIf { it > 0 })
+        box.addView(f)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(T("💰 Capital de départ"))
+            .setView(box)
+            .setPositiveButton(T("Enregistrer")) { _, _ -> Store.tradingCapital = num(f) ?: 0.0; Store.save(); refresh() }
+            .setNegativeButton(T("Annuler"), null)
+            .show()
+    }
+
+    fun admin(act: MainActivity): Unit = with(act) {
+        if (!Premium.configured) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(T("Administrateur"))
+                .setMessage(T("Le Premium n'est pas encore configuré : ajoutez le secret HVN_PREMIUM_SECRET dans GitHub (voir PREMIUM.md), puis installez la nouvelle version."))
+                .setPositiveButton(T("Fermer"), null).show()
+            return@with
+        }
+        val box = vbox(20)
+        val pass = field(T("Mot de passe administrateur"), "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        box.addView(pass)
+        val dlg = MaterialAlertDialogBuilder(this)
+            .setTitle(T("🔑 Administrateur"))
+            .setView(box)
+            .setPositiveButton(T("Valider"), null)
+            .setNegativeButton(T("Annuler"), null)
+            .show()
+        dlg.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            if (Premium.enableAdmin(pass.text.toString())) { dlg.dismiss(); snack(T("✅ Mode administrateur activé")); refresh() }
+            else pass.error = T("Mot de passe incorrect")
+        }
+    }
+
+    fun makeCode(act: MainActivity): Unit = with(act) {
+        val box = vbox(20)
+        val dev = field(T("Code appareil du membre (ex. 7F3A-91C2)"), "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+        box.addView(dev)
+        box.addView(small(T("Durée")))
+        val durations = listOf(1 to "1 mois", 3 to "3 mois", 6 to "6 mois", 12 to "1 an", 0 to "À vie")
+        var months = 1
+        val chips = ChipGroup(this).apply { isSingleSelection = true; isSelectionRequired = true }
+        val ids = mutableMapOf<Int, Int>()
+        durations.forEach { (m, l) ->
+            val c = Chip(this).apply { id = View.generateViewId(); text = T(l); isCheckable = true; isChecked = m == 1 }
+            ids[c.id] = m; chips.addView(c)
+        }
+        chips.setOnCheckedStateChangeListener { _, sel -> months = sel.firstOrNull()?.let { ids[it] } ?: 1 }
+        box.addView(chips)
+        val out = label("", 24f, C.ACCENT, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(14), 0, dp(4)) }
+        val outSub = label("", 12f, C.MUTED).apply { gravity = Gravity.CENTER }
+        box.addView(out); box.addView(outSub)
+        val dlg = MaterialAlertDialogBuilder(this)
+            .setTitle(T("🔑 Créer un code d'activation"))
+            .setView(scroll(box))
+            .setPositiveButton(T("Créer"), null)
+            .setNeutralButton(T("📤 Envoyer"), null)
+            .setNegativeButton(T("Fermer"), null)
+            .show()
+        dlg.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            val d = dev.text.toString().uppercase().filter { it.isLetterOrDigit() }
+            if (d.length != 8) { dev.error = T("Le code appareil a 8 caractères (ex. 7F3A-91C2)"); return@setOnClickListener }
+            val until = if (months == 0) null else YearMonth.now().plusMonths(months.toLong())
+            out.text = Premium.makeCode(d, until)
+            outSub.text = if (until == null) T("Accès à vie") else TF("Valable jusqu'à fin {0}", Fmt.month(until))
+        }
+        dlg.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
+            if (out.text.isEmpty()) { toast(T("Créez d'abord le code")); return@setOnClickListener }
+            startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND)
+                .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,
+                    TF("Ton code HVN GESTION Premium Trading : {0} ({1}). Menu ⋮ > Trading > « J'ai un code d'activation ».", out.text, outSub.text)), null))
+        }
+    }
 }

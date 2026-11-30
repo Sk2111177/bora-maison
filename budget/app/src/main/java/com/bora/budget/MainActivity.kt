@@ -50,6 +50,26 @@ class MainActivity : AppCompatActivity() {
     var opsFilter: Kind? = null
     var opsPerson: String? = null
     var opsAccount: String? = null
+    var tradingTab = 0
+    var tradeFilter = 0
+    var chartSymbol = "FX:EURUSD"
+    var chartMode = 0
+
+    // Capture d'écran d'un trade (sélecteur d'images Android)
+    private var onImage: ((String) -> Unit)? = null
+    private val imageLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        inPicker = false
+        if (uri != null) {
+            runCatching { contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            onImage?.invoke(uri.toString())
+        }
+        onImage = null
+    }
+
+    fun pickImage(cb: (String) -> Unit) {
+        onImage = cb; inPicker = true
+        imageLauncher.launch(arrayOf("image/*"))
+    }
     var chartMonths = 6
     var searchQuery = ""
 
@@ -113,6 +133,7 @@ class MainActivity : AppCompatActivity() {
             setNavigationIconTint(C.TEXT)
             menu.add(0, M_SEARCH, 0, T("Rechercher")).setIcon(android.R.drawable.ic_menu_search)
                 .setShowAsActionFlags(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            menu.add(0, M_TRADING, 1, T("📈 Trading (Premium)"))
             menu.add(0, M_ACCOUNTS, 1, T("📱 Mes comptes / Mobile Money"))
             menu.add(0, M_SMS, 1, T("📩 Importer un SMS Mobile Money"))
             menu.add(0, M_CONVERT, 1, T("💱 Dollar ⇄ Franc congolais"))
@@ -215,7 +236,16 @@ class MainActivity : AppCompatActivity() {
         if (created.isNotEmpty()) {
             refresh()
             snack(TF("🔁 {0} opération(s) automatique(s) ajoutée(s) : ", created.size) +
-                created.map { it.category }.distinct().joinToString(", "))
+                created.map { T(it.category) }.distinct().joinToString(", "))
+        }
+        // Taux du dollar automatique (une fois par jour, si activé)
+        if (Store.rateAuto && Store.rateDate != LocalDate.now()) {
+            RateFetcher.fetch { r ->
+                if (r != null && r > 0) {
+                    Store.rate = Math.round(r * 100) / 100.0
+                    Store.rateDate = LocalDate.now(); Store.save(); refresh()
+                }
+            }
         }
     }
 
@@ -308,6 +338,7 @@ class MainActivity : AppCompatActivity() {
             M_DEBTS -> T("Dettes et prêts") to debtsPage()
             M_RECUR -> T("Opérations automatiques") to recurringPage()
             M_ACCOUNTS -> T("Mes comptes") to accountsPage()
+            M_TRADING -> T("📈 Trading") to tradingPage()
             M_ABOUT -> T("À propos") to aboutPage()
             M_REMIND -> T("Rappels") to remindersPage()
             M_BACKUP -> T("Sauvegarde et export") to backupPage()
@@ -332,6 +363,7 @@ class MainActivity : AppCompatActivity() {
             M_DEBTS -> T("Dette / prêt")
             M_RECUR -> T("Automatique")
             M_ACCOUNTS -> T("Compte")
+            M_TRADING -> if (Premium.isActive(this) && tradingTab == 0) T("Trade") else null
             M_BUDGETS -> null
             null -> when (tab) {
                 TAB_CHARTS -> null
@@ -349,6 +381,7 @@ class MainActivity : AppCompatActivity() {
                     when (page) {
                         M_GOALS -> Dialogs.goal(this@MainActivity, null)
                         M_ACCOUNTS -> Dialogs.account(this@MainActivity, null)
+                        M_TRADING -> Dialogs.trade(this@MainActivity, null)
                         M_DEBTS -> Dialogs.debt(this@MainActivity, null)
                         M_RECUR -> Dialogs.transaction(this@MainActivity, null, Kind.DEPENSE, repeat = true)
                         else -> when (tab) {
@@ -388,6 +421,7 @@ class MainActivity : AppCompatActivity() {
         const val M_SMS = 32
         const val M_LANG = 33
         const val M_ABOUT = 34
+        const val M_TRADING = 35
     }
 }
 

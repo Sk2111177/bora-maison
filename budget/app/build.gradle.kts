@@ -11,9 +11,13 @@ android {
         applicationId = "com.bora.budget"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "4.0"
+        versionCode = 5
+        versionName = "5.0"
+        // Clé secrète des codes Premium : vient du secret GitHub HVN_PREMIUM_SECRET, jamais écrite dans le dépôt.
+        val premiumSecret = (System.getenv("HVN_PREMIUM_SECRET") ?: "").replace("\"", "").replace("\\", "")
+        buildConfigField("String", "PREMIUM_SECRET", "\"$premiumSecret\"")
     }
+    buildFeatures { buildConfig = true }
     signingConfigs {
         // Clé de TEST (publique, dans le dépôt) : la même à chaque compilation,
         // pour que chaque nouvel APK s'installe par-dessus l'ancien sans perdre les données.
