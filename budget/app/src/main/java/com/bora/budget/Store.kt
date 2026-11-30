@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -33,28 +34,43 @@ data class Transaction(
     val amount: Double,
     val date: LocalDate,
     val person: String,
-    val note: String
+    val note: String,
+    val goalId: Long = 0L          // objectif d'épargne lié (0 = aucun)
 ) {
     val signed: Double get() = kind.sign * amount
 }
 
-data class Task(
+data class Task(val id: Long, val date: LocalDate, val time: String, val title: String, var done: Boolean)
+
+data class Visit(val id: Long, val date: LocalDate, val time: String, val friend: String, val note: String)
+
+data class Goal(val id: Long, val name: String, val target: Double, val deadline: LocalDate?)
+
+data class Debt(
     val id: Long,
+    val person: String,
+    val amount: Double,
+    val theyOweMe: Boolean,        // true = j'ai prêté ; false = j'ai emprunté
     val date: LocalDate,
-    val time: String,      // "08:30" ou "" (sans heure)
-    val title: String,
-    var done: Boolean
+    val due: LocalDate?,
+    val note: String,
+    var settled: Boolean
 )
 
-data class Visit(
+/** Opération répétée chaque mois (loyer, forfait, salaire…). */
+data class Recurring(
     val id: Long,
-    val date: LocalDate,
-    val time: String,
-    val friend: String,
-    val note: String
+    val kind: Kind,
+    val category: String,
+    val amount: Double,
+    val person: String,
+    val note: String,
+    val day: Int,                  // jour du mois
+    var last: YearMonth            // dernier mois déjà ajouté
 )
 
 const val ME = "Moi"
+const val TOTAL_BUDGET = "*TOTAL*"
 
 object Store {
     private lateinit var prefs: SharedPreferences
@@ -63,33 +79,38 @@ object Store {
     val transactions = mutableListOf<Transaction>()
     val tasks = mutableListOf<Task>()
     val visits = mutableListOf<Visit>()
+    val goals = mutableListOf<Goal>()
+    val debts = mutableListOf<Debt>()
+    val recurring = mutableListOf<Recurring>()
+    val budgets = mutableMapOf<String, Double>()   // catégorie -> plafond mensuel
     val people = mutableListOf<String>()
     var currency = "FCFA"
+
+    // Rappels
+    var remindDaily = true
+    var remindDailyTime = "20:00"
+    var remindVisits = true
+    var remindTasks = true
 
     /** Mois affiché sur l'accueil et dans les opérations. */
     var month: YearMonth = YearMonth.now()
 
+    private var appCtx: Context? = null
+
     fun init(ctx: Context) {
+        if (appCtx != null) return
+        appCtx = ctx.applicationContext
         prefs = ctx.getSharedPreferences("bora_budget", Context.MODE_PRIVATE)
         load()
     }
 
     fun newId(): Long = System.currentTimeMillis() * 100 + (counter++ % 100)
 
-    // ---------- Personnes ----------
     val allPeople: List<String> get() = listOf(ME) + people
 
     // ---------- Opérations ----------
-    fun upsert(t: Transaction) {
-        transactions.removeAll { it.id == t.id }
-        transactions.add(t)
-        save()
-    }
-
-    fun delete(t: Transaction) {
-        transactions.removeAll { it.id == t.id }
-        save()
-    }
+    fun upsert(t: Transaction) { transactions.removeAll { it.id == t.id }; transactions.add(t); save() }
+    fun delete(t: Transaction) { transactions.removeAll { it.id == t.id }; save() }
 
     fun inMonth(ym: YearMonth): List<Transaction> =
         transactions.filter { YearMonth.from(it.date) == ym }
@@ -98,105 +119,223 @@ object Store {
     fun totals(list: List<Transaction>): Map<Kind, Double> =
         Kind.values().associateWith { k -> list.filter { it.kind == k }.sumOf { it.amount } }
 
-    /** Argent disponible à la fin du jour [d] (revenus − dépenses − épargne − dons). */
     fun balanceAt(d: LocalDate): Double = transactions.filter { !it.date.isAfter(d) }.sumOf { it.signed }
 
-    /** Épargne accumulée jusqu'au jour [d]. */
     fun savingsAt(d: LocalDate): Double =
         transactions.filter { it.kind == Kind.EPARGNE && !it.date.isAfter(d) }.sumOf { it.amount }
 
     fun firstMonth(): YearMonth = transactions.minOfOrNull { YearMonth.from(it.date) } ?: YearMonth.now()
 
+    fun search(q: String): List<Transaction> {
+        val s = q.trim().lowercase()
+        if (s.isEmpty()) return emptyList()
+        return transactions.filter {
+            it.category.lowercase().contains(s) || it.note.lowercase().contains(s) ||
+                it.person.lowercase().contains(s) || it.kind.label.lowercase().contains(s) ||
+                Fmt.number(it.amount).replace(" ", "").contains(s.replace(" ", ""))
+        }.sortedWith(compareByDescending<Transaction> { it.date }.thenByDescending { it.id })
+    }
+
+    // ---------- Budgets ----------
+    fun spent(category: String, ym: YearMonth): Double =
+        transactions.filter { it.kind == Kind.DEPENSE && YearMonth.from(it.date) == ym &&
+            (category == TOTAL_BUDGET || it.category == category) }.sumOf { it.amount }
+
+    // ---------- Objectifs ----------
+    fun goalSaved(g: Goal): Double = transactions.filter { it.goalId == g.id }.sumOf { it.signed * -1 }
+    fun upsert(g: Goal) { goals.removeAll { it.id == g.id }; goals.add(g); save() }
+    fun delete(g: Goal) { goals.removeAll { it.id == g.id }; save() }
+
+    // ---------- Dettes ----------
+    fun upsert(d: Debt) { debts.removeAll { it.id == d.id }; debts.add(d); save() }
+    fun delete(d: Debt) { debts.removeAll { it.id == d.id }; save() }
+
+    // ---------- Récurrentes ----------
+    fun upsert(r: Recurring) { recurring.removeAll { it.id == r.id }; recurring.add(r); save() }
+    fun delete(r: Recurring) { recurring.removeAll { it.id == r.id }; save() }
+
+    /** Ajoute les opérations récurrentes arrivées à échéance. Renvoie celles qui ont été créées. */
+    fun applyRecurring(today: LocalDate = LocalDate.now()): List<Transaction> {
+        val created = mutableListOf<Transaction>()
+        val now = YearMonth.from(today)
+        recurring.forEach { r ->
+            var m = r.last.plusMonths(1)
+            while (!m.isAfter(now)) {
+                val d = m.atDay(minOf(r.day, m.lengthOfMonth()))
+                if (d.isAfter(today)) break
+                val t = Transaction(newId(), r.kind, r.category, r.amount, d, r.person,
+                    (r.note.ifEmpty { "" } + " 🔁").trim())
+                transactions.add(t); created.add(t)
+                r.last = m
+                m = m.plusMonths(1)
+            }
+        }
+        if (created.isNotEmpty()) save()
+        return created
+    }
+
     // ---------- Tâches ----------
-    fun upsert(t: Task) {
-        tasks.removeAll { it.id == t.id }; tasks.add(t); save()
-    }
-
-    fun delete(t: Task) {
-        tasks.removeAll { it.id == t.id }; save()
-    }
-
+    fun upsert(t: Task) { tasks.removeAll { it.id == t.id }; tasks.add(t); save() }
+    fun delete(t: Task) { tasks.removeAll { it.id == t.id }; save() }
     fun tasksOn(d: LocalDate): List<Task> =
         tasks.filter { it.date == d }.sortedWith(compareBy<Task> { it.time.ifEmpty { "99" } }.thenBy { it.id })
 
     // ---------- Visites ----------
-    fun upsert(v: Visit) {
-        visits.removeAll { it.id == v.id }; visits.add(v); save()
-    }
-
-    fun delete(v: Visit) {
-        visits.removeAll { it.id == v.id }; save()
-    }
-
+    fun upsert(v: Visit) { visits.removeAll { it.id == v.id }; visits.add(v); save() }
+    fun delete(v: Visit) { visits.removeAll { it.id == v.id }; save() }
     fun visitsOn(d: LocalDate): List<Visit> = visits.filter { it.date == d }.sortedBy { it.time.ifEmpty { "99" } }
-
     fun upcomingVisits(from: LocalDate, max: Int): List<Visit> =
         visits.filter { !it.date.isBefore(from) }
-            .sortedWith(compareBy<Visit> { it.date }.thenBy { it.time.ifEmpty { "99" } })
-            .take(max)
-
+            .sortedWith(compareBy<Visit> { it.date }.thenBy { it.time.ifEmpty { "99" } }).take(max)
     fun friendNames(): List<String> = visits.map { it.friend }.distinct().sorted()
 
-    // ---------- Sauvegarde (JSON dans le téléphone) ----------
+    // ---------- Code PIN ----------
+    fun hasPin(): Boolean = prefs.getString("pin", "").orEmpty().isNotEmpty()
+    fun checkPin(p: String): Boolean = hash(p) == prefs.getString("pin", "")
+    fun setPin(p: String?) { prefs.edit().putString("pin", if (p.isNullOrEmpty()) "" else hash(p)).apply() }
+    private fun hash(s: String): String =
+        MessageDigest.getInstance("SHA-256").digest(("bora:$s").toByteArray()).joinToString("") { "%02x".format(it) }
+
+    // ---------- Sauvegarde ----------
     fun save() {
-        val tr = JSONArray()
-        transactions.forEach {
-            tr.put(JSONObject().put("id", it.id).put("k", it.kind.name).put("c", it.category)
-                .put("a", it.amount).put("d", it.date.toEpochDay()).put("p", it.person).put("n", it.note))
+        prefs.edit().putString("data", toJson().toString()).apply()
+        appCtx?.let { Reminders.scheduleAll(it) }
+    }
+
+    fun toJson(): JSONObject {
+        val o = JSONObject()
+        o.put("version", 2)
+        o.put("currency", currency)
+        o.put("people", JSONArray(people))
+        o.put("transactions", JSONArray().apply {
+            transactions.forEach {
+                put(JSONObject().put("id", it.id).put("k", it.kind.name).put("c", it.category).put("a", it.amount)
+                    .put("d", it.date.toEpochDay()).put("p", it.person).put("n", it.note).put("g", it.goalId))
+            }
+        })
+        o.put("tasks", JSONArray().apply {
+            tasks.forEach {
+                put(JSONObject().put("id", it.id).put("d", it.date.toEpochDay()).put("h", it.time)
+                    .put("t", it.title).put("ok", it.done))
+            }
+        })
+        o.put("visits", JSONArray().apply {
+            visits.forEach {
+                put(JSONObject().put("id", it.id).put("d", it.date.toEpochDay()).put("h", it.time)
+                    .put("f", it.friend).put("n", it.note))
+            }
+        })
+        o.put("goals", JSONArray().apply {
+            goals.forEach {
+                put(JSONObject().put("id", it.id).put("name", it.name).put("target", it.target)
+                    .put("dl", it.deadline?.toEpochDay() ?: -1L))
+            }
+        })
+        o.put("debts", JSONArray().apply {
+            debts.forEach {
+                put(JSONObject().put("id", it.id).put("p", it.person).put("a", it.amount).put("me", it.theyOweMe)
+                    .put("d", it.date.toEpochDay()).put("due", it.due?.toEpochDay() ?: -1L).put("n", it.note)
+                    .put("ok", it.settled))
+            }
+        })
+        o.put("recurring", JSONArray().apply {
+            recurring.forEach {
+                put(JSONObject().put("id", it.id).put("k", it.kind.name).put("c", it.category).put("a", it.amount)
+                    .put("p", it.person).put("n", it.note).put("day", it.day).put("last", it.last.toString()))
+            }
+        })
+        o.put("budgets", JSONObject().apply { budgets.forEach { (k, v) -> put(k, v) } })
+        o.put("reminders", JSONObject().put("daily", remindDaily).put("dailyTime", remindDailyTime)
+            .put("visits", remindVisits).put("tasks", remindTasks))
+        return o
+    }
+
+    /** Remplace toutes les données par celles du JSON (restauration). */
+    fun fromJson(o: JSONObject) {
+        transactions.clear(); tasks.clear(); visits.clear(); people.clear()
+        goals.clear(); debts.clear(); recurring.clear(); budgets.clear()
+        currency = o.optString("currency", "FCFA").ifEmpty { "FCFA" }
+        o.optJSONArray("people")?.let { a -> for (i in 0 until a.length()) people.add(a.getString(i)) }
+        o.optJSONArray("transactions")?.let { a ->
+            for (i in 0 until a.length()) runCatching {
+                val x = a.getJSONObject(i)
+                transactions.add(Transaction(x.getLong("id"), Kind.valueOf(x.getString("k")), x.getString("c"),
+                    x.getDouble("a"), LocalDate.ofEpochDay(x.getLong("d")), x.optString("p", ME),
+                    x.optString("n", ""), x.optLong("g", 0L)))
+            }
         }
-        val ta = JSONArray()
-        tasks.forEach {
-            ta.put(JSONObject().put("id", it.id).put("d", it.date.toEpochDay()).put("h", it.time)
-                .put("t", it.title).put("ok", it.done))
+        o.optJSONArray("tasks")?.let { a ->
+            for (i in 0 until a.length()) runCatching {
+                val x = a.getJSONObject(i)
+                tasks.add(Task(x.getLong("id"), LocalDate.ofEpochDay(x.getLong("d")), x.optString("h", ""),
+                    x.getString("t"), x.optBoolean("ok", false)))
+            }
         }
-        val vi = JSONArray()
-        visits.forEach {
-            vi.put(JSONObject().put("id", it.id).put("d", it.date.toEpochDay()).put("h", it.time)
-                .put("f", it.friend).put("n", it.note))
+        o.optJSONArray("visits")?.let { a ->
+            for (i in 0 until a.length()) runCatching {
+                val x = a.getJSONObject(i)
+                visits.add(Visit(x.getLong("id"), LocalDate.ofEpochDay(x.getLong("d")), x.optString("h", ""),
+                    x.getString("f"), x.optString("n", "")))
+            }
         }
-        prefs.edit()
-            .putString("transactions", tr.toString())
-            .putString("tasks", ta.toString())
-            .putString("visits", vi.toString())
-            .putString("people", JSONArray(people).toString())
-            .putString("currency", currency)
-            .apply()
+        o.optJSONArray("goals")?.let { a ->
+            for (i in 0 until a.length()) runCatching {
+                val x = a.getJSONObject(i)
+                val dl = x.optLong("dl", -1L)
+                goals.add(Goal(x.getLong("id"), x.getString("name"), x.getDouble("target"),
+                    if (dl < 0) null else LocalDate.ofEpochDay(dl)))
+            }
+        }
+        o.optJSONArray("debts")?.let { a ->
+            for (i in 0 until a.length()) runCatching {
+                val x = a.getJSONObject(i)
+                val due = x.optLong("due", -1L)
+                debts.add(Debt(x.getLong("id"), x.getString("p"), x.getDouble("a"), x.optBoolean("me", true),
+                    LocalDate.ofEpochDay(x.getLong("d")), if (due < 0) null else LocalDate.ofEpochDay(due),
+                    x.optString("n", ""), x.optBoolean("ok", false)))
+            }
+        }
+        o.optJSONArray("recurring")?.let { a ->
+            for (i in 0 until a.length()) runCatching {
+                val x = a.getJSONObject(i)
+                recurring.add(Recurring(x.getLong("id"), Kind.valueOf(x.getString("k")), x.getString("c"),
+                    x.getDouble("a"), x.optString("p", ME), x.optString("n", ""), x.getInt("day"),
+                    YearMonth.parse(x.getString("last"))))
+            }
+        }
+        o.optJSONObject("budgets")?.let { b -> b.keys().forEach { k -> budgets[k] = b.getDouble(k) } }
+        o.optJSONObject("reminders")?.let { r ->
+            remindDaily = r.optBoolean("daily", true)
+            remindDailyTime = r.optString("dailyTime", "20:00")
+            remindVisits = r.optBoolean("visits", true)
+            remindTasks = r.optBoolean("tasks", true)
+        }
     }
 
     private fun load() {
-        currency = prefs.getString("currency", "FCFA") ?: "FCFA"
-        transactions.clear(); tasks.clear(); visits.clear(); people.clear()
-        runCatching {
-            val a = JSONArray(prefs.getString("transactions", "[]"))
-            for (i in 0 until a.length()) {
-                val o = a.getJSONObject(i)
-                transactions.add(
-                    Transaction(
-                        o.getLong("id"), Kind.valueOf(o.getString("k")), o.getString("c"), o.getDouble("a"),
-                        LocalDate.ofEpochDay(o.getLong("d")), o.optString("p", ME), o.optString("n", "")
-                    )
-                )
-            }
+        val data = prefs.getString("data", null)
+        if (data != null) {
+            runCatching { fromJson(JSONObject(data)) }
+            return
         }
-        runCatching {
-            val a = JSONArray(prefs.getString("tasks", "[]"))
-            for (i in 0 until a.length()) {
-                val o = a.getJSONObject(i)
-                tasks.add(Task(o.getLong("id"), LocalDate.ofEpochDay(o.getLong("d")), o.optString("h", ""),
-                    o.getString("t"), o.optBoolean("ok", false)))
-            }
+        // Migration depuis la version 1 (une clé par liste)
+        val o = JSONObject()
+        o.put("currency", prefs.getString("currency", "FCFA"))
+        listOf("transactions", "tasks", "visits", "people").forEach { k ->
+            runCatching { o.put(k, JSONArray(prefs.getString(k, "[]"))) }
         }
-        runCatching {
-            val a = JSONArray(prefs.getString("visits", "[]"))
-            for (i in 0 until a.length()) {
-                val o = a.getJSONObject(i)
-                visits.add(Visit(o.getLong("id"), LocalDate.ofEpochDay(o.getLong("d")), o.optString("h", ""),
-                    o.getString("f"), o.optString("n", "")))
-            }
+        runCatching { fromJson(o) }
+    }
+
+    // ---------- Export tableur ----------
+    fun toCsv(): String {
+        val sb = StringBuilder("﻿Date;Type;Catégorie;Montant;Pour qui;Note\n")
+        transactions.sortedBy { it.date }.forEach {
+            fun q(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
+            sb.append(it.date).append(';').append(it.kind.label).append(';').append(q(it.category)).append(';')
+                .append(String.format(java.util.Locale.FRENCH, "%.2f", it.signed)).append(';')
+                .append(q(it.person)).append(';').append(q(it.note)).append('\n')
         }
-        runCatching {
-            val a = JSONArray(prefs.getString("people", "[]"))
-            for (i in 0 until a.length()) people.add(a.getString(i))
-        }
+        return sb.toString()
     }
 }

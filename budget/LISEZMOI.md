@@ -12,6 +12,23 @@ Application Android hors ligne (toutes les données restent dans le téléphone)
 | **Planning** | To-do list de la journée : heure facultative, case à cocher, barre de progression, report des tâches non faites au lendemain. |
 | **Visites** | Calendrier du mois (point jaune = visite prévue), visites du jour choisi, prochaines visites, amis qui viennent le plus. |
 
+## Menu ⋮ (en haut à droite) — version 2
+
+| Fonction | Inspirée de | Ce qu'elle fait |
+|---|---|---|
+| 🔎 **Recherche** | toutes | Retrouver une opération par catégorie, note, personne ou montant, sur tous les mois. |
+| 🎯 **Budgets** | Money Lover, YNAB | Plafond par mois (global et par catégorie). Barre verte → jaune (80 %) → rouge, alerte à chaque saisie. |
+| 🐷 **Objectifs d'épargne** | Spendee, Money Lover | Moto, scolarité, fonds d'urgence… avec « mettez X par mois jusqu'à la date ». Bouton « + Verser ». |
+| 🤝 **Dettes et prêts** | Money Lover | Qui me doit / à qui je dois, date de remboursement, retards signalés. |
+| 🔁 **Opérations automatiques** | Wallet, Bankin' | Loyer, forfait, salaire, aides ajoutés tout seuls chaque mois (case « Répéter chaque mois »). |
+| 🔔 **Rappels** | Monefy, Fortune City | Notification du soir « as-tu noté tes dépenses ? », visites (veille + jour J), tâches à l'heure prévue. |
+| 💾 **Sauvegarde et export** | toutes | Sauvegarder / restaurer toutes les données (fichier .json), export Excel (.csv). |
+| 🔒 **Code de verrouillage** | Monefy | Code demandé à chaque ouverture de l'appli. |
+
+Autres améliorations : **prévision de fin de mois** sur l'accueil (Bankin'), montants rapides (+500, +1 000…),
+**« Annuler »** après une suppression, **appui long** sur une opération = la copier à aujourd'hui,
+la page garde sa position quand on modifie quelque chose, bouton retour du téléphone géré.
+
 ## Types et catégories
 - **Revenus** : Salaire, Aides, Bourse, Vente / commerce, Cadeau reçu, Autre revenu
 - **Dépenses** : Loyer, Nourriture, Carburant, Études, Forfait internet, Transport, Électricité / eau, Santé, Vêtements, Loisirs, Autre

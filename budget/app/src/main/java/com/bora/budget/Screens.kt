@@ -26,14 +26,14 @@ fun emojiFor(t: Transaction): String = when (t.category) {
 }
 
 /** Une ligne d'opération : emoji, catégorie, pour qui, montant coloré. */
-fun MainActivity.transactionRow(t: Transaction, showDate: Boolean = false): View {
+fun MainActivity.transactionRow(t: Transaction, showDate: Boolean = false, withYear: Boolean = false): View {
     val row = hbox()
     row.setPadding(0, dp(8), 0, dp(8))
     row.addView(label(emojiFor(t), 22f), lp(dp(40), WRAP))
     val mid = vbox()
     mid.addView(label(t.category, 15f, C.TEXT, true))
     val sub = buildList {
-        if (showDate) add(Fmt.shortDay(t.date))
+        if (showDate) add(if (withYear) Fmt.dateYear(t.date) else Fmt.shortDay(t.date))
         if (t.person != ME) add("pour ${t.person}")
         if (t.note.isNotEmpty()) add(t.note)
     }.joinToString(" · ")
@@ -41,6 +41,7 @@ fun MainActivity.transactionRow(t: Transaction, showDate: Boolean = false): View
     row.addView(mid, lp(0, WRAP, 1f))
     row.addView(label(Fmt.signed(t.signed), 15f, t.kind.color, true))
     row.setOnClickListener { Dialogs.transaction(this, t) }
+    row.setOnLongClickListener { Dialogs.duplicate(this, t); true }
     return row
 }
 
@@ -95,6 +96,22 @@ fun MainActivity.homeScreen(): View {
             this.values = daily
         }, lp(MATCH, dp(130)).apply { topMargin = dp(8) })
     }
+    if (ym == YearMonth.now()) {
+        val today = LocalDate.now()
+        val daysLeft = ym.lengthOfMonth() - today.dayOfMonth
+        val pending = Store.recurring.filter { it.last.isBefore(ym) && it.day > today.dayOfMonth }
+            .sumOf { it.kind.sign * it.amount }
+        val variable = list.filter { (it.kind == Kind.DEPENSE || it.kind == Kind.DON) && !it.note.endsWith("🔁") }
+            .sumOf { it.amount }
+        val perDay = variable / today.dayOfMonth
+        val forecast = net + pending - perDay * daysLeft
+        if (list.isNotEmpty()) {
+            big.addView(label("🔮 Prévision fin du mois : ${Fmt.signed(forecast)}", 13f,
+                if (forecast >= 0) C.GREEN else C.RED, true).apply { setPadding(0, dp(6), 0, 0) })
+            big.addView(label("Vous dépensez en moyenne ${Fmt.money(perDay)} par jour" +
+                (if (pending != 0.0) " · automatiques à venir ${Fmt.signed(pending)}" else ""), 11f, C.MUTED))
+        }
+    }
     root.addView(card(big))
 
     // --- 4 tuiles : revenus, dépenses, épargne, dons
@@ -111,6 +128,43 @@ fun MainActivity.homeScreen(): View {
             row.addView(c)
         }
         root.addView(row)
+    }
+
+    // --- Budgets
+    if (Store.budgets.isNotEmpty()) {
+        val box = vbox()
+        val bh = hbox()
+        bh.addView(sectionTitle("🎯 Mes budgets"), lp(0, WRAP, 1f))
+        bh.addView(textButton("Gérer") { openPage(MainActivity.M_BUDGETS) })
+        box.addView(bh)
+        Store.budgets.keys.sortedBy { if (it == TOTAL_BUDGET) "" else it }.forEach { box.addView(budgetRow(it, ym)) }
+        root.addView(card(box))
+    }
+
+    // --- Objectifs d'épargne
+    Store.goals.filter { Store.goalSaved(it) < it.target }.take(2).forEach { root.addView(card(goalView(it, compact = true))) }
+
+    // --- Dettes
+    val openDebts = Store.debts.filter { !it.settled }
+    if (openDebts.isNotEmpty()) {
+        val box = vbox()
+        box.addView(sectionTitle("🤝 Dettes et prêts"))
+        box.addView(legendRow(C.GREEN, "On me doit", Fmt.money(openDebts.filter { it.theyOweMe }.sumOf { it.amount })))
+        box.addView(legendRow(C.RED, "Je dois", Fmt.money(openDebts.filter { !it.theyOweMe }.sumOf { it.amount })))
+        val late = openDebts.count { it.due != null && it.due.isBefore(LocalDate.now()) }
+        if (late > 0) box.addView(label("⚠️ $late remboursement(s) en retard", 13f, C.GOLD))
+        box.setOnClickListener { openPage(MainActivity.M_DEBTS) }
+        root.addView(card(box))
+    }
+
+    // --- Raccourcis vers les nouveautés si rien n'est configuré
+    if (Store.budgets.isEmpty() || Store.goals.isEmpty() || Store.recurring.isEmpty()) {
+        val box = vbox()
+        box.addView(sectionTitle("✨ Pour aller plus loin"))
+        if (Store.recurring.isEmpty()) box.addView(textButton("🔁 Ajouter le loyer / le salaire automatiquement") { openPage(MainActivity.M_RECUR) })
+        if (Store.budgets.isEmpty()) box.addView(textButton("🎯 Fixer un budget par mois") { openPage(MainActivity.M_BUDGETS) })
+        if (Store.goals.isEmpty()) box.addView(textButton("🐷 Créer un objectif d'épargne") { openPage(MainActivity.M_GOALS) })
+        root.addView(card(box))
     }
 
     // --- Dépenses par personne

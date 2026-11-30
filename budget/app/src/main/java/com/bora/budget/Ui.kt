@@ -49,6 +49,7 @@ object Fmt {
     private val shortMonthF = DateTimeFormatter.ofPattern("MMM yy", FR)
     private val dayF = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", FR)
     private val shortDayF = DateTimeFormatter.ofPattern("EEE d MMM", FR)
+    private val dateYearF = DateTimeFormatter.ofPattern("d MMM yyyy", FR)
 
     fun money(v: Double): String = num.format(v) + " " + Store.currency
     fun signed(v: Double): String = (if (v > 0) "+" else if (v < 0) "−" else "") + money(abs(v))
@@ -70,6 +71,7 @@ object Fmt {
     fun shortMonth(ym: YearMonth): String = ym.format(shortMonthF)
     fun day(d: LocalDate): String = d.format(dayF).cap()
     fun shortDay(d: LocalDate): String = d.format(shortDayF).cap()
+    fun dateYear(d: LocalDate): String = d.format(dateYearF)
 
     private fun String.cap() = replaceFirstChar { it.titlecase(FR) }
 }
