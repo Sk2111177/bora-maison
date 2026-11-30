@@ -86,7 +86,7 @@ fun MainActivity.searchPage(): View {
     render()
     if (searchQuery.isEmpty()) input.post {
         input.requestFocus()
-        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+        (getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
     }
     root.addView(bottomSpace())
     return scroll(root)
