@@ -37,6 +37,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var nav: BottomNavigationView
     private var fab: View? = null
     private var tab = TAB_HOME
+    private lateinit var mainRoot: View
+    private var authShowing = false
+    private var pendingShare: android.content.Intent? = null
+    var bizTab = 0
+    var bizPeriod = 1
+    var bizEvo = 1
 
     /** Page secondaire ouverte depuis le menu ⋮ (null = un des 5 onglets). */
     var page: Int? = null
@@ -133,6 +139,7 @@ class MainActivity : AppCompatActivity() {
             setNavigationIconTint(C.TEXT)
             menu.add(0, M_SEARCH, 0, T("Rechercher")).setIcon(android.R.drawable.ic_menu_search)
                 .setShowAsActionFlags(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            menu.add(0, M_BUSINESS, 1, T("🔥 Mon entreprise"))
             menu.add(0, M_TRADING, 1, T("📈 Trading (Premium)"))
             menu.add(0, M_ACCOUNTS, 1, T("📱 Mes comptes / Mobile Money"))
             menu.add(0, M_SMS, 1, T("📩 Importer un SMS Mobile Money"))
@@ -143,6 +150,7 @@ class MainActivity : AppCompatActivity() {
             menu.add(0, M_RECUR, 4, T("🔁 Opérations automatiques"))
             menu.add(0, M_REMIND, 5, T("🔔 Rappels"))
             menu.add(0, M_LANG, 9, T("🌐 Langue / Language"))
+            menu.add(0, M_PROFILE, 9, T("👤 Mon compte"))
             menu.add(0, M_ABOUT, 10, T("ℹ️ À propos"))
             menu.add(0, M_BACKUP, 6, T("💾 Sauvegarde et export"))
             menu.add(0, M_PIN, 7, T("🔒 Code de verrouillage"))
@@ -179,6 +187,7 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
+                    authShowing -> { isEnabled = false; onBackPressedDispatcher.onBackPressed(); isEnabled = true }
                     page != null -> closePage()
                     tab != TAB_HOME -> goTo(TAB_HOME)
                     else -> { isEnabled = false; onBackPressedDispatcher.onBackPressed(); isEnabled = true }
@@ -187,6 +196,7 @@ class MainActivity : AppCompatActivity() {
         })
 
         setContentView(root)
+        mainRoot = root
         tab = savedInstanceState?.getInt("tab", TAB_HOME) ?: TAB_HOME
         unlocked = savedInstanceState?.getBoolean("unlocked", false) ?: false
         nav.selectedItemId = tab
@@ -198,16 +208,39 @@ class MainActivity : AppCompatActivity() {
         }
         Reminders.scheduleAll(this)
 
-        // Premier lancement : langue, monnaie, taux, soldes de départ
+        pendingShare = intent
+        // Connexion : créer un compte la première fois, puis se connecter si on s'est déconnecté
+        if (!Store.hasAccount || !Store.loggedIn) showAuth() else startApp()
+    }
+
+    /** Après la connexion : premier lancement (langue, monnaie…), puis SMS partagé éventuel. */
+    private fun startApp() {
         if (!Store.onboarded && Store.transactions.isEmpty()) Dialogs.welcome(this)
         else Store.onboarded = true
+        handleShare(pendingShare)
+        pendingShare = null
+    }
 
-        handleShare(intent)
+    private fun showAuth() {
+        authShowing = true
+        val v = authScreen {
+            authShowing = false
+            unlocked = true
+            setContentView(mainRoot)
+            refresh()
+            startApp()
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(v) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+        setContentView(v)
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
-        handleShare(intent)
+        if (authShowing) pendingShare = intent else handleShare(intent)
     }
 
     /** SMS partagé depuis l'appli Messages (Partager → HVN GESTION). */
@@ -226,7 +259,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (Store.hasPin() && !unlocked) showLock()
+        if (Store.hasPin() && !unlocked && !authShowing) showLock()
     }
 
     override fun onResume() {
@@ -293,6 +326,7 @@ class MainActivity : AppCompatActivity() {
             M_SETTINGS -> Dialogs.settings(this)
             M_SMS -> Dialogs.smsImport(this, null)
             M_LANG -> Dialogs.language(this)
+            M_PROFILE -> accountDialog()
             M_PIN -> Dialogs.pin(this)
             M_COLORS -> Dialogs.colors(this)
             else -> { page = id; refresh() }
@@ -339,6 +373,7 @@ class MainActivity : AppCompatActivity() {
             M_RECUR -> T("Opérations automatiques") to recurringPage()
             M_ACCOUNTS -> T("Mes comptes") to accountsPage()
             M_TRADING -> T("📈 Trading") to tradingPage()
+            M_BUSINESS -> T(Store.bizName) to businessPage()
             M_ABOUT -> T("À propos") to aboutPage()
             M_REMIND -> T("Rappels") to remindersPage()
             M_BACKUP -> T("Sauvegarde et export") to backupPage()
@@ -364,6 +399,7 @@ class MainActivity : AppCompatActivity() {
             M_RECUR -> T("Automatique")
             M_ACCOUNTS -> T("Compte")
             M_TRADING -> if (Premium.isActive(this) && tradingTab == 0) T("Trade") else null
+            M_BUSINESS -> if (bizTab <= 1) T("Vente") else if (bizTab == 2) T("Produit") else null
             M_BUDGETS -> null
             null -> when (tab) {
                 TAB_CHARTS -> null
@@ -382,6 +418,7 @@ class MainActivity : AppCompatActivity() {
                         M_GOALS -> Dialogs.goal(this@MainActivity, null)
                         M_ACCOUNTS -> Dialogs.account(this@MainActivity, null)
                         M_TRADING -> Dialogs.trade(this@MainActivity, null)
+                        M_BUSINESS -> if (bizTab == 2) Dialogs.product(this@MainActivity, null) else Dialogs.sale(this@MainActivity, null)
                         M_DEBTS -> Dialogs.debt(this@MainActivity, null)
                         M_RECUR -> Dialogs.transaction(this@MainActivity, null, Kind.DEPENSE, repeat = true)
                         else -> when (tab) {
@@ -422,6 +459,8 @@ class MainActivity : AppCompatActivity() {
         const val M_LANG = 33
         const val M_ABOUT = 34
         const val M_TRADING = 35
+        const val M_BUSINESS = 36
+        const val M_PROFILE = 37
     }
 }
 

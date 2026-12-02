@@ -1030,4 +1030,280 @@ object Dialogs {
                     TF("Ton code HVN GESTION Premium Trading : {0} ({1}). Menu ⋮ > Trading > « J'ai un code d'activation ».", out.text, outSub.text)), null))
         }
     }
+
+    // ================================================================== MON ENTREPRISE (vente de gaz)
+
+    private fun MainActivity.intField(hint: String, v: Int?) = EditText(this).apply {
+        this.hint = hint; setText(v?.toString() ?: ""); inputType = InputType.TYPE_CLASS_NUMBER
+    }
+
+    private fun MainActivity.dateButton(start: LocalDate, onPick: (LocalDate) -> Unit): View {
+        var d = start
+        val b = outlinedButton("📅  " + Fmt.day(d)) {}
+        b.setOnClickListener { pickDate(d) { d = it; b.text = "📅  " + Fmt.day(it); onPick(it) } }
+        return b
+    }
+
+    /** Vente : quantité de chaque produit, mode de paiement, client. */
+    fun sale(act: MainActivity, existing: Sale?): Unit = with(act) {
+        var date = existing?.date ?: LocalDate.now()
+        var payment = existing?.payment ?: CASH
+        val qty = mutableMapOf<Long, Int>()
+        existing?.items?.forEach { qty[it.productId] = (qty[it.productId] ?: 0) + it.qty }
+        val box = vbox(20)
+        val total = label("", 22f, C.ACCENT, true).apply { gravity = Gravity.CENTER }
+        val totalSub = label("", 12f, C.MUTED).apply { gravity = Gravity.CENTER }
+        fun price(p: Product) = existing?.items?.firstOrNull { it.productId == p.id }?.unitPrice ?: p.sellPrice
+        fun cost(p: Product) = existing?.items?.firstOrNull { it.productId == p.id }?.unitCost ?: p.buyPrice
+        fun update() {
+            val t = Store.products.sumOf { (qty[it.id] ?: 0) * price(it) }
+            val pr = Store.products.sumOf { (qty[it.id] ?: 0) * (price(it) - cost(it)) }
+            total.text = TF("Total : {0}", Fmt.usd(t))
+            totalSub.text = "≈ " + Fmt.money(t * Store.rate) + " · " + TF("bénéfice {0}", Fmt.usd(pr))
+        }
+        Store.products.forEach { p ->
+            val row = hbox(); row.setPadding(0, dp(6), 0, dp(6))
+            val mid = vbox()
+            mid.addView(label(T(p.name), 15f, C.TEXT, true))
+            val stockNow = Store.stock(p) + (existing?.items?.filter { it.productId == p.id }?.sumOf { it.qty } ?: 0)
+            mid.addView(label(TF("{0} · stock : {1}", Fmt.usd(price(p)), stockNow), 12f, if (stockNow <= p.alertAt) C.RED else C.MUTED))
+            row.addView(mid, lp(0, WRAP, 1f))
+            val n = label((qty[p.id] ?: 0).toString(), 20f, C.ACCENT, true).apply { gravity = Gravity.CENTER }
+            row.addView(textButton("−") { qty[p.id] = maxOf(0, (qty[p.id] ?: 0) - 1); n.text = (qty[p.id] ?: 0).toString(); update() }
+                .apply { textSize = 22f }, lp(dp(52), WRAP))
+            row.addView(n, lp(dp(40), WRAP))
+            row.addView(textButton("+") {
+                qty[p.id] = (qty[p.id] ?: 0) + 1; n.text = (qty[p.id] ?: 0).toString(); update()
+                if ((qty[p.id] ?: 0) > stockNow) toast(TF("⚠️ Stock insuffisant : {0}", stockNow))
+            }.apply { textSize = 22f }, lp(dp(52), WRAP))
+            box.addView(row)
+        }
+        box.addView(total, lp().apply { topMargin = dp(8) }); box.addView(totalSub)
+
+        box.addView(small(T("Paiement")))
+        val payChips = ChipGroup(this).apply { isSingleSelection = true; isSelectionRequired = true }
+        val payIds = mutableMapOf<Int, String>()
+        listOf(CASH, "mpesa", "orange", "airtel").forEach { type ->
+            val a = Store.accounts.firstOrNull { it.type == type }
+            val c = Chip(this).apply {
+                id = View.generateViewId(); isCheckable = true; isChecked = type == payment
+                text = paymentEmoji(type) + " " + (a?.displayName ?: type)
+            }
+            payIds[c.id] = type; payChips.addView(c)
+        }
+        payChips.setOnCheckedStateChangeListener { _, ids -> payment = ids.firstOrNull()?.let { payIds[it] } ?: CASH }
+        box.addView(payChips)
+
+        val client = AutoCompleteTextView(this).apply {
+            hint = T("Client (facultatif)")
+            setText(existing?.client ?: "")
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            threshold = 1
+            setAdapter(ArrayAdapter(this@with, android.R.layout.simple_dropdown_item_1line,
+                Store.sales.map { it.client }.filter { it.isNotEmpty() }.distinct().sorted()))
+        }
+        box.addView(client)
+        box.addView(dateButton(date) { date = it }, lp().apply { topMargin = dp(8) })
+        val note = field(T("Note (facultatif)"), existing?.note ?: "")
+        box.addView(note)
+        update()
+
+        val b = MaterialAlertDialogBuilder(this)
+            .setTitle(if (existing == null) T("🧾 Nouvelle vente") else T("🧾 Modifier la vente"))
+            .setView(scroll(box))
+            .setPositiveButton(T("Enregistrer"), null)
+            .setNegativeButton(T("Annuler"), null)
+        if (existing != null) b.setNeutralButton(T("Supprimer"), null)
+        val dlg = b.show()
+        dlg.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            val items = Store.products.filter { (qty[it.id] ?: 0) > 0 }.map { SaleItem(it.id, qty[it.id] ?: 0, price(it), cost(it)) }
+            if (items.isEmpty()) { toast(T("Choisissez au moins une bouteille")); return@setOnClickListener }
+            val x = Sale(existing?.id ?: Store.newId(), date, items, payment, client.text.toString().trim(), note.text.toString().trim())
+            Store.upsert(x)
+            dlg.dismiss(); refresh()
+            snack(TF("✅ Vente enregistrée : {0}", Fmt.usd(x.total)))
+            Store.products.filter { p -> items.any { it.productId == p.id } && Store.stock(p) <= p.alertAt }.forEach {
+                toast(TF("⚠️ Stock bas : {0} ({1})", T(it.name), Store.stock(it)))
+            }
+        }
+        if (existing != null) dlg.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
+            Store.delete(existing); dlg.dismiss(); refresh()
+            snack(T("Vente supprimée"), T("ANNULER")) { Store.upsert(existing); refresh() }
+        }
+    }
+
+    /** Approvisionnement : bouteilles achetées ou rechargées. */
+    fun restock(act: MainActivity, existing: Restock?, preset: Product?): Unit = with(act) {
+        if (Store.products.isEmpty()) { toast(T("Ajoutez d'abord un produit")); return@with }
+        var date = existing?.date ?: LocalDate.now()
+        val box = vbox(20)
+        box.addView(small(T("Produit")))
+        val ids = Store.products.map { it.id.toString() }
+        val prod = spinner(ids, (existing?.productId ?: preset?.id ?: Store.products[0].id).toString(), Store.products.map { T(it.name) })
+        box.addView(prod)
+        val q = intField(T("Nombre de bouteilles"), existing?.qty)
+        box.addView(q)
+        val startProduct = Store.product(existing?.productId ?: preset?.id ?: Store.products[0].id)
+        val cost = priceField(T("Prix d'achat par bouteille ($)"), existing?.unitCost ?: startProduct?.buyPrice?.takeIf { it > 0 })
+        box.addView(cost)
+        val updatePrice = com.google.android.material.checkbox.MaterialCheckBox(this).apply {
+            text = T("Utiliser ce prix comme nouveau prix d'achat du produit"); isChecked = existing == null; setTextColor(C.TEXT)
+        }
+        box.addView(updatePrice)
+        box.addView(dateButton(date) { date = it }, lp().apply { topMargin = dp(8) })
+        val note = field(T("Note : fournisseur, transport…"), existing?.note ?: "")
+        box.addView(note)
+        box.addView(label(T("Le montant est retiré de la caisse et les bouteilles s'ajoutent au stock."), 11f, C.MUTED))
+
+        val b = MaterialAlertDialogBuilder(this)
+            .setTitle(if (existing == null) T("📦 Approvisionner") else T("📦 Modifier l'approvisionnement"))
+            .setView(scroll(box))
+            .setPositiveButton(T("Enregistrer"), null)
+            .setNegativeButton(T("Annuler"), null)
+        if (existing != null) b.setNeutralButton(T("Supprimer"), null)
+        val dlg = b.show()
+        dlg.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            val n = q.text.toString().toIntOrNull()
+            if (n == null || n <= 0) { q.error = T("Entrez le nombre de bouteilles"); return@setOnClickListener }
+            val c = num(cost) ?: 0.0
+            val pid = prod.key().toLong()
+            Store.upsert(Restock(existing?.id ?: Store.newId(), date, pid, n, c, note.text.toString().trim()))
+            if (updatePrice.isChecked && c > 0) Store.product(pid)?.let { Store.upsert(it.copy(buyPrice = c)) }
+            dlg.dismiss(); refresh()
+            snack(TF("📦 +{0} en stock · −{1} de la caisse", n, Fmt.usd(n * c)))
+        }
+        if (existing != null) dlg.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
+            Store.delete(existing); dlg.dismiss(); refresh()
+            snack(T("Supprimé"), T("ANNULER")) { Store.upsert(existing); refresh() }
+        }
+    }
+
+    /** Dépense de l'entreprise (transport, loyer du dépôt…). */
+    fun bizExpense(act: MainActivity, existing: BizMove?): Unit = with(act) {
+        var date = existing?.date ?: LocalDate.now()
+        val box = vbox(20)
+        val labels = listOf("Transport", "Loyer du dépôt", "Salaire", "Réparation", "Taxes", "Communication", "Autre")
+        var lbl = existing?.label ?: "Transport"
+        val chips = ChipGroup(this).apply { isSingleSelection = true; isSelectionRequired = true }
+        val ids = mutableMapOf<Int, String>()
+        labels.forEach { l ->
+            val c = Chip(this).apply { id = View.generateViewId(); text = T(l); isCheckable = true; isChecked = l == lbl }
+            ids[c.id] = l; chips.addView(c)
+        }
+        if (lbl !in labels) (chips.getChildAt(labels.size - 1) as Chip).isChecked = true
+        chips.setOnCheckedStateChangeListener { _, sel -> lbl = sel.firstOrNull()?.let { ids[it] } ?: "Autre" }
+        box.addView(chips)
+        val amount = priceField(T("Montant ($)"), existing?.amount)
+        box.addView(amount)
+        box.addView(dateButton(date) { date = it }, lp().apply { topMargin = dp(8) })
+        val note = field(T("Note (facultatif)"), existing?.note ?: "")
+        box.addView(note)
+        val b = MaterialAlertDialogBuilder(this)
+            .setTitle(if (existing == null) T("💸 Dépense de l'entreprise") else T("💸 Modifier la dépense"))
+            .setView(scroll(box))
+            .setPositiveButton(T("Enregistrer"), null)
+            .setNegativeButton(T("Annuler"), null)
+        if (existing != null) b.setNeutralButton(T("Supprimer"), null)
+        val dlg = b.show()
+        dlg.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            val v = num(amount)
+            if (v == null || v <= 0) { amount.error = T("Entrez un montant"); return@setOnClickListener }
+            Store.upsert(BizMove(existing?.id ?: Store.newId(), date, lbl, v, note.text.toString().trim(), false))
+            dlg.dismiss(); refresh()
+        }
+        if (existing != null) dlg.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
+            Store.delete(existing); dlg.dismiss(); refresh()
+            snack(T("Supprimé"), T("ANNULER")) { Store.upsert(existing); refresh() }
+        }
+    }
+
+    /** Retrait pour moi : l'argent sort de la caisse et entre dans mon budget personnel. */
+    fun withdrawal(act: MainActivity, existing: BizMove?): Unit = with(act) {
+        var date = existing?.date ?: LocalDate.now()
+        val box = vbox(20)
+        box.addView(label(TF("Caisse actuelle : {0}", Fmt.usd(Store.bizCash() + (existing?.amount ?: 0.0))), 14f, C.ACCENT, true))
+        val amount = priceField(T("Montant retiré ($)"), existing?.amount)
+        box.addView(amount)
+        box.addView(dateButton(date) { date = it }, lp().apply { topMargin = dp(8) })
+        val note = field(T("Note (facultatif)"), existing?.note ?: "")
+        box.addView(note)
+        box.addView(label(T("Ce montant sort de la caisse de l'entreprise et s'ajoute comme revenu « Mon entreprise » dans votre budget personnel (compte Espèces)."), 11f, C.MUTED))
+        val b = MaterialAlertDialogBuilder(this)
+            .setTitle(T("👤 Retrait pour moi"))
+            .setView(scroll(box))
+            .setPositiveButton(T("Enregistrer"), null)
+            .setNegativeButton(T("Annuler"), null)
+        if (existing != null) b.setNeutralButton(T("Supprimer"), null)
+        val dlg = b.show()
+        dlg.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            val v = num(amount)
+            if (v == null || v <= 0) { amount.error = T("Entrez un montant"); return@setOnClickListener }
+            val txId = existing?.txId?.takeIf { it != 0L } ?: Store.newId()
+            Store.upsert(Transaction(txId, Kind.REVENU, "Mon entreprise", v * Store.rate, date, ME,
+                Store.bizName, usd = v, account = CASH))
+            Store.upsert(BizMove(existing?.id ?: Store.newId(), date, "Retrait pour moi", v, note.text.toString().trim(), true, txId))
+            dlg.dismiss(); refresh()
+            snack(TF("👤 {0} ajouté à votre budget personnel", Fmt.usd(v)))
+        }
+        if (existing != null) dlg.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
+            val tx = Store.transactions.firstOrNull { it.id == existing.txId }
+            Store.delete(existing); dlg.dismiss(); refresh()
+            snack(T("Supprimé"), T("ANNULER")) { tx?.let { Store.upsert(it) }; Store.upsert(existing); refresh() }
+        }
+    }
+
+    /** Produit : nom, prix de vente, prix d'achat, stock de départ, seuil d'alerte. */
+    fun product(act: MainActivity, existing: Product?): Unit = with(act) {
+        val box = vbox(20)
+        val name = field(T("Nom (ex. Bouteille de gaz 6 kg)"), existing?.let { T(it.name) } ?: "")
+        box.addView(name)
+        val sell = priceField(T("Prix de vente ($)"), existing?.sellPrice)
+        val buy = priceField(T("Prix d'achat / de recharge ($)"), existing?.buyPrice?.takeIf { it > 0 })
+        val init = intField(T("Stock de départ (bouteilles déjà là)"), existing?.initialStock)
+        val alert = intField(T("Alerte quand il reste… (ex. 3)"), existing?.alertAt ?: 3)
+        listOf(sell, buy, init, alert).forEach { box.addView(it) }
+        existing?.let { box.addView(label(TF("Stock actuel : {0}", Store.stock(it)), 13f, C.ACCENT, true).apply { setPadding(0, dp(8), 0, 0) }) }
+        val b = MaterialAlertDialogBuilder(this)
+            .setTitle(if (existing == null) T("🛢️ Nouveau produit") else T("🛢️ Modifier le produit"))
+            .setView(scroll(box))
+            .setPositiveButton(T("Enregistrer"), null)
+            .setNegativeButton(T("Annuler"), null)
+        if (existing != null) b.setNeutralButton(T("Supprimer"), null)
+        val dlg = b.show()
+        dlg.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            val n = name.text.toString().trim()
+            val sp = num(sell)
+            if (n.isEmpty()) { name.error = T("Donnez un nom"); return@setOnClickListener }
+            if (sp == null || sp <= 0) { sell.error = T("Entrez le prix de vente"); return@setOnClickListener }
+            val keepName = if (existing != null && n == T(existing.name)) existing.name else n
+            Store.upsert(Product(existing?.id ?: Store.newId(), keepName, sp, num(buy) ?: 0.0,
+                init.text.toString().toIntOrNull() ?: 0, alert.text.toString().toIntOrNull() ?: 3))
+            dlg.dismiss(); refresh()
+        }
+        if (existing != null) dlg.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
+            MaterialAlertDialogBuilder(this).setMessage(TF("Supprimer « {0} » ? Les ventes déjà enregistrées restent.", T(existing.name)))
+                .setPositiveButton(T("Supprimer")) { _, _ -> Store.delete(existing); dlg.dismiss(); refresh() }
+                .setNegativeButton(T("Non"), null).show()
+        }
+    }
+
+    fun bizSettings(act: MainActivity): Unit = with(act) {
+        val box = vbox(20)
+        val name = field(T("Nom de l'entreprise"), T(Store.bizName))
+        box.addView(name)
+        box.addView(small(T("Fonds de caisse au départ ($) — l'argent qu'il y avait déjà")))
+        val cash = priceField(T("Fonds de caisse ($)"), Store.bizInitialCash.takeIf { it != 0.0 })
+        box.addView(cash)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(T("⚙ Mon entreprise"))
+            .setView(box)
+            .setPositiveButton(T("Enregistrer")) { _, _ ->
+                val n = name.text.toString().trim()
+                if (n.isNotEmpty() && n != T(Store.bizName)) Store.bizName = n
+                Store.bizInitialCash = num(cash) ?: 0.0
+                Store.save(); refresh()
+            }
+            .setNegativeButton(T("Annuler"), null)
+            .show()
+    }
 }

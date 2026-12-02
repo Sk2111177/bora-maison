@@ -21,7 +21,7 @@ enum class Kind(private val fr: String, private val frPlural: String, val sign: 
 
     val categories: List<String>
         get() = when (this) {
-            REVENU -> listOf("Salaire", "Aides", "Bourse", "Vente / commerce", "Cadeau reçu", "Transfert reçu", "Autre revenu")
+            REVENU -> listOf("Salaire", "Aides", "Bourse", "Vente / commerce", "Cadeau reçu", "Transfert reçu", "Mon entreprise", "Autre revenu")
             DEPENSE -> listOf(
                 "Loyer", "Nourriture", "Carburant", "Études", "Forfait internet",
                 "Transport", "Électricité / eau", "Santé", "Vêtements", "Loisirs",
@@ -134,6 +134,51 @@ data class Trade(
         get() = if (entry != null && sl != null && tp != null && entry != sl) kotlin.math.abs(tp - entry) / kotlin.math.abs(entry - sl) else null
 }
 
+// ---------------------------------------------------------------- Mon entreprise (vente de gaz…)
+/** Produit vendu (ex. bouteille de gaz 6 kg). Prix en dollars. */
+data class Product(
+    val id: Long,
+    val name: String,
+    val sellPrice: Double,
+    val buyPrice: Double,          // prix d'achat / de recharge (pour le bénéfice)
+    val initialStock: Int,
+    val alertAt: Int               // alerte quand le stock descend à ce niveau
+)
+
+data class SaleItem(val productId: Long, val qty: Int, val unitPrice: Double, val unitCost: Double) {
+    val total: Double get() = qty * unitPrice
+    val profit: Double get() = qty * (unitPrice - unitCost)
+}
+
+data class Sale(
+    val id: Long,
+    val date: LocalDate,
+    val items: List<SaleItem>,
+    val payment: String,           // cash, mpesa, orange, airtel
+    val client: String,
+    val note: String
+) {
+    val total: Double get() = items.sumOf { it.total }
+    val profit: Double get() = items.sumOf { it.profit }
+    val qty: Int get() = items.sumOf { it.qty }
+}
+
+/** Approvisionnement : bouteilles achetées ou rechargées (entrée en stock, sortie de caisse). */
+data class Restock(val id: Long, val date: LocalDate, val productId: Long, val qty: Int, val unitCost: Double, val note: String) {
+    val total: Double get() = qty * unitCost
+}
+
+/** Dépense de l'entreprise (transport, loyer du dépôt…) ou retrait pour moi (withdrawal = true). */
+data class BizMove(
+    val id: Long,
+    val date: LocalDate,
+    val label: String,
+    val amount: Double,
+    val note: String,
+    val withdrawal: Boolean,
+    val txId: Long = 0L            // opération créée dans le budget perso (retrait)
+)
+
 const val ME = "Moi"
 const val CASH = "cash"
 const val TOTAL_BUDGET = "*TOTAL*"
@@ -152,6 +197,22 @@ object Store {
     val accounts = mutableListOf<Account>()
     val transfers = mutableListOf<Transfer>()
     val trades = mutableListOf<Trade>()
+
+    // Mon entreprise
+    var bizName = "Mon entreprise de gaz"
+    var bizInitialCash = 0.0
+    val products = mutableListOf<Product>()
+    val sales = mutableListOf<Sale>()
+    val restocks = mutableListOf<Restock>()
+    val bizMoves = mutableListOf<BizMove>()
+
+    // Compte utilisateur (sur le téléphone)
+    var accLogin = ""      // e-mail ou numéro de téléphone
+    var accName = ""
+    var accSalt = ""
+    var accHash = ""
+    var accRecSalt = ""
+    var accRecHash = ""
     val tradingRules = mutableListOf<String>()
     var tradingCapital = 0.0
 
@@ -248,6 +309,40 @@ object Store {
 
     fun upsert(t: Transfer) { transfers.removeAll { it.id == t.id }; transfers.add(t); save() }
     fun upsert(t: Trade) { trades.removeAll { it.id == t.id }; trades.add(t); save() }
+
+    // ---------- Mon entreprise ----------
+    fun defaultProducts() = listOf(
+        Product(1L, "Bouteille de gaz 6 kg", 11.0, 0.0, 0, 3),
+        Product(2L, "Bouteille de gaz 12 kg", 22.0, 0.0, 0, 3)
+    )
+    fun product(id: Long): Product? = products.firstOrNull { it.id == id }
+    fun stock(p: Product, upTo: LocalDate = LocalDate.MAX): Int =
+        p.initialStock + restocks.filter { it.productId == p.id && !it.date.isAfter(upTo) }.sumOf { it.qty } -
+            sales.filter { !it.date.isAfter(upTo) }.sumOf { s -> s.items.filter { it.productId == p.id }.sumOf { it.qty } }
+    /** Argent en caisse de l'entreprise (en $). */
+    fun bizCash(upTo: LocalDate = LocalDate.MAX): Double =
+        bizInitialCash + sales.filter { !it.date.isAfter(upTo) }.sumOf { it.total } -
+            restocks.filter { !it.date.isAfter(upTo) }.sumOf { it.total } -
+            bizMoves.filter { !it.date.isAfter(upTo) }.sumOf { it.amount }
+    fun stockValue(): Double = products.sumOf { maxOf(0, stock(it)) * it.buyPrice }
+    fun upsert(p: Product) { val i = products.indexOfFirst { it.id == p.id }; if (i >= 0) products[i] = p else products.add(p); save() }
+    fun delete(p: Product) { products.removeAll { it.id == p.id }; save() }
+    fun upsert(x: Sale) { sales.removeAll { it.id == x.id }; sales.add(x); save() }
+    fun delete(x: Sale) { sales.removeAll { it.id == x.id }; save() }
+    fun upsert(x: Restock) { restocks.removeAll { it.id == x.id }; restocks.add(x); save() }
+    fun delete(x: Restock) { restocks.removeAll { it.id == x.id }; save() }
+    fun upsert(x: BizMove) { bizMoves.removeAll { it.id == x.id }; bizMoves.add(x); save() }
+    fun delete(x: BizMove) {
+        bizMoves.removeAll { it.id == x.id }
+        if (x.txId != 0L) transactions.removeAll { it.id == x.txId }
+        save()
+    }
+
+    // ---------- Compte utilisateur ----------
+    val hasAccount: Boolean get() = accHash.isNotEmpty()
+    var loggedIn: Boolean
+        get() = prefs.getBoolean("loggedIn", false)
+        set(v) { prefs.edit().putBoolean("loggedIn", v).apply() }
     fun delete(t: Trade) { trades.removeAll { it.id == t.id }; save() }
 
     val defaultRules = listOf(
@@ -354,6 +449,29 @@ object Store {
         o.put("rateDate", rateDate?.toEpochDay() ?: -1L)
         o.put("theme", theme)
         o.put("lang", lang)
+        if (hasAccount) o.put("account", JSONObject().put("login", accLogin).put("name", accName).put("salt", accSalt)
+            .put("hash", accHash).put("rsalt", accRecSalt).put("rhash", accRecHash))
+        o.put("biz", JSONObject().put("name", bizName).put("cash", bizInitialCash)
+            .put("products", JSONArray().apply {
+                products.forEach { put(JSONObject().put("id", it.id).put("name", it.name).put("sell", it.sellPrice)
+                    .put("buy", it.buyPrice).put("stock", it.initialStock).put("alert", it.alertAt)) }
+            })
+            .put("sales", JSONArray().apply {
+                sales.forEach { x ->
+                    put(JSONObject().put("id", x.id).put("d", x.date.toEpochDay()).put("pay", x.payment).put("client", x.client)
+                        .put("n", x.note).put("items", JSONArray().apply {
+                            x.items.forEach { put(JSONObject().put("p", it.productId).put("q", it.qty).put("pr", it.unitPrice).put("c", it.unitCost)) }
+                        }))
+                }
+            })
+            .put("restocks", JSONArray().apply {
+                restocks.forEach { put(JSONObject().put("id", it.id).put("d", it.date.toEpochDay()).put("p", it.productId)
+                    .put("q", it.qty).put("c", it.unitCost).put("n", it.note)) }
+            })
+            .put("moves", JSONArray().apply {
+                bizMoves.forEach { put(JSONObject().put("id", it.id).put("d", it.date.toEpochDay()).put("l", it.label)
+                    .put("a", it.amount).put("n", it.note).put("w", it.withdrawal).put("tx", it.txId)) }
+            }))
         o.put("rateAuto", rateAuto)
         o.put("tradingCapital", tradingCapital)
         o.put("tradingRules", JSONArray(tradingRules))
@@ -432,6 +550,49 @@ object Store {
         rateDate = o.optLong("rateDate", -1L).takeIf { it >= 0 }?.let { LocalDate.ofEpochDay(it) }
         theme = o.optString("theme", "or")
         lang = o.optString("lang", lang)
+        o.optJSONObject("account")?.let { a ->
+            accLogin = a.optString("login"); accName = a.optString("name"); accSalt = a.optString("salt")
+            accHash = a.optString("hash"); accRecSalt = a.optString("rsalt"); accRecHash = a.optString("rhash")
+        }
+        products.clear(); sales.clear(); restocks.clear(); bizMoves.clear()
+        o.optJSONObject("biz")?.let { b ->
+            bizName = b.optString("name", bizName)
+            bizInitialCash = b.optDouble("cash", 0.0)
+            b.optJSONArray("products")?.let { a ->
+                for (i in 0 until a.length()) runCatching {
+                    val x = a.getJSONObject(i)
+                    products.add(Product(x.getLong("id"), x.getString("name"), x.optDouble("sell", 0.0), x.optDouble("buy", 0.0),
+                        x.optInt("stock", 0), x.optInt("alert", 3)))
+                }
+            }
+            b.optJSONArray("sales")?.let { a ->
+                for (i in 0 until a.length()) runCatching {
+                    val x = a.getJSONObject(i)
+                    val its = x.getJSONArray("items")
+                    val items = (0 until its.length()).map { j ->
+                        val y = its.getJSONObject(j)
+                        SaleItem(y.getLong("p"), y.getInt("q"), y.getDouble("pr"), y.optDouble("c", 0.0))
+                    }
+                    sales.add(Sale(x.getLong("id"), LocalDate.ofEpochDay(x.getLong("d")), items, x.optString("pay", CASH),
+                        x.optString("client", ""), x.optString("n", "")))
+                }
+            }
+            b.optJSONArray("restocks")?.let { a ->
+                for (i in 0 until a.length()) runCatching {
+                    val x = a.getJSONObject(i)
+                    restocks.add(Restock(x.getLong("id"), LocalDate.ofEpochDay(x.getLong("d")), x.getLong("p"), x.getInt("q"),
+                        x.optDouble("c", 0.0), x.optString("n", "")))
+                }
+            }
+            b.optJSONArray("moves")?.let { a ->
+                for (i in 0 until a.length()) runCatching {
+                    val x = a.getJSONObject(i)
+                    bizMoves.add(BizMove(x.getLong("id"), LocalDate.ofEpochDay(x.getLong("d")), x.getString("l"), x.getDouble("a"),
+                        x.optString("n", ""), x.optBoolean("w", false), x.optLong("tx", 0L)))
+                }
+            }
+        }
+        if (products.isEmpty()) products.addAll(defaultProducts())
         rateAuto = o.optBoolean("rateAuto", false)
         tradingCapital = o.optDouble("tradingCapital", 0.0)
         trades.clear(); tradingRules.clear()

@@ -20,7 +20,7 @@ fun emojiFor(t: Transaction): String = when (t.category) {
     "Loyer" -> "🏠"; "Nourriture" -> "🍲"; "Carburant" -> "⛽"; "Études" -> "🎓"
     "Forfait internet" -> "📶"; "Transport" -> "🚕"; "Électricité / eau" -> "💡"; "Santé" -> "💊"
     "Vêtements" -> "👕"; "Loisirs" -> "🎉"; "Salaire" -> "💼"; "Aides" -> "🤝"; "Bourse" -> "🎓"
-    "Vente / commerce" -> "🛒"; "Cadeau reçu" -> "🎁"; "Épargne" -> "🐷"; "Tontine" -> "👥"; "Projet" -> "🎯"
+    "Vente / commerce" -> "🛒"; "Cadeau reçu" -> "🎁"; "Mon entreprise" -> "🔥"; "Épargne" -> "🐷"; "Tontine" -> "👥"; "Projet" -> "🎯"
     "Don" -> "❤️"; "Famille" -> "👪"; "Lieu de culte" -> "🙏"; "Association" -> "🤲"; "Aide à un proche" -> "🫶"
     else -> when (t.kind) { Kind.REVENU -> "💰"; Kind.DEPENSE -> "🧾"; Kind.EPARGNE -> "🐷"; Kind.DON -> "❤️" }
 }
@@ -137,6 +137,9 @@ fun MainActivity.homeScreen(): View {
         }
         root.addView(row)
     }
+
+    // --- Mon entreprise (vente de gaz)
+    root.addView(businessHomeCard())
 
     // --- Mes comptes (espèces, M-Pesa, Orange Money, Airtel Money…)
     run {

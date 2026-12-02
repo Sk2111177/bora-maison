@@ -17,6 +17,8 @@
 - **Sauvegardes** : les fichiers de sauvegarde et d'export sont créés à votre demande et restent sous votre
   contrôle (vous choisissez où les enregistrer). Ils contiennent vos données en clair : gardez-les en lieu sûr.
 - **Autorisations** : notifications (rappels), démarrage du téléphone (reprogrammer les rappels), internet (voir ci-dessus).
+- **Compte** : votre nom, e-mail ou numéro et une empreinte de votre mot de passe (jamais le mot de passe lui-même)
+  sont enregistrés uniquement sur le téléphone et dans vos sauvegardes. Ils ne sont envoyés à personne.
 - **Premium** : le code d'activation est lié à un identifiant du téléphone calculé sur place ; il n'est envoyé nulle part.
 - **Suppression** : désinstaller l'application supprime toutes ses données du téléphone.
 - **Contact** : pour toute question, écrivez à l'adresse indiquée sur la fiche Google Play de l'application.
@@ -35,6 +37,8 @@
 - **Backups**: backup and export files are created on your request and stay under your control.
   They contain your data unencrypted: keep them somewhere safe.
 - **Permissions**: notifications (reminders), boot completed (reschedule reminders), internet (see above).
+- **Account**: your name, e-mail or number and a hash of your password (never the password itself) are stored only
+  on the phone and in your backups. They are never sent to anyone.
 - **Premium**: the activation code is tied to a device identifier computed on the phone; it is never sent anywhere.
 - **Deletion**: uninstalling the app deletes all its data from the phone.
 - **Contact**: see the e-mail address on the app's Google Play listing.
