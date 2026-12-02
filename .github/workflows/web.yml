@@ -1,0 +1,27 @@
+name: Publier la version web (iPhone)
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["web/**", ".github/workflows/web.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Vérifier les fichiers JavaScript
+        run: for f in web/js/*.js web/sw.js; do node --check "$f"; done
+
+      - name: Publier sur la branche gh-pages (GitHub Pages)
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./web
+          exclude_assets: "tools/**,i18n-web-en.json"
+          commit_message: "Version web HVN GESTION"
