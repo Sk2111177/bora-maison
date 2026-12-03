@@ -3,7 +3,7 @@ name: Vérifier les programmes ESP32
 on:
   push:
     branches: [main]
-    paths: ["esp32/**", ".github/workflows/verifier-esp32.yml"]
+    paths: ["esp32/**", "lave-mains/**", ".github/workflows/verifier-esp32.yml"]
   workflow_dispatch:
 
 jobs:
@@ -19,6 +19,7 @@ jobs:
               source-url: https://espressif.github.io/arduino-esp32/package_esp32_index.json
           sketch-paths: |
             - esp32/LampesESP32
+            - lave-mains/LaveMainsESP32
 
   version-220v:
     runs-on: ubuntu-latest
