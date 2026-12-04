@@ -1,0 +1,33 @@
+name: Publier la démo web BORA (iPhone)
+
+# Le site GitHub Pages du dépôt est partagé avec HVN GESTION (racine du site).
+# BORA est publié dans le sous-dossier bora/ sans toucher au reste :
+#   https://sk2111177.github.io/bora-maison/bora/
+
+on:
+  push:
+    branches: [main]
+    paths: ["docs/**", ".github/workflows/bora-web.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gh-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publier dans gh-pages/bora (GitHub Pages)
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./docs
+          destination_dir: bora
+          keep_files: true
+          exclude_assets: "README.md"
+          commit_message: "Démo web BORA"
