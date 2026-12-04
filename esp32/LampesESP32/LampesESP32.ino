@@ -24,6 +24,7 @@
 #include <WebServer.h>
 #include <ESPmDNS.h>
 #include <Preferences.h>
+#include "page_web.h"
 
 // ======== À MODIFIER ========
 // Maison SANS box : laissez false -> l'ESP32 crée tout de suite son Wi-Fi "BORA-Maison"
@@ -124,23 +125,7 @@ void pageSet() {
   envoyer(etat());
 }
 
-const char PAGE[] PROGMEM = R"HTML(<!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>BORA</title>
-<style>body{font-family:sans-serif;max-width:420px;margin:auto;padding:12px}
-div{border:1px solid #ccc;border-radius:10px;padding:10px;margin:10px 0}input{width:100%}
-button{padding:8px 18px;margin-right:6px}</style></head><body><h2>BORA Maison</h2><span id=z></span>
-<script>
-const n=["Salon","Balcon","Cuisine","Chambre"];
-z.innerHTML=n.map((x,i)=>`<div><b>${x}</b> <span id=p${i}></span><br>
-<button onclick="s(${i+1},100)">ON</button><button onclick="s(${i+1},0)">OFF</button>
-<input type=range id=r${i} min=0 max=100 onchange="s(${i+1},this.value)"></div>`).join("")
-+`<div><b>Alarme</b> <span id=al></span><br><button onclick="a(1)">Sonner</button><button onclick="a(0)">Arrêter</button></div>`;
-function maj(t){t.trim().split("\n").forEach(l=>{if(l.startsWith("A:"))al.textContent=l=="A:1"?"EN MARCHE":"";let m=l.match(/L(\d):(\d+)/);if(m){
-document.getElementById("r"+(m[1]-1)).value=m[2];document.getElementById("p"+(m[1]-1)).textContent=m[2]+" %";}})}
-function s(l,v){fetch(`/set?l=${l}&v=${v}`).then(r=>r.text()).then(maj)}
-function a(o){fetch(`/alarme?on=${o}`).then(r=>r.text()).then(maj)}
-fetch("/etat").then(r=>r.text()).then(maj);
-</script></body></html>)HTML";
+// Page web (appli web BORA, aussi pour iPhone) : voir page_web.h / esp32/web/index.html
 
 void demarrerReseauBora() {
   WiFi.disconnect(true);

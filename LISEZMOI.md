@@ -123,12 +123,26 @@ Vert forêt, Bordeaux) ou **une photo de votre galerie** comme fond. Le choix es
 - **La voix de BORA** (réponses parlées) fonctionne déjà hors ligne sur la plupart des téléphones.
   Sinon : *Paramètres > Synthèse vocale > Moteur Google > Installer les données vocales > Français*.
 
-## 8. Ajouter des mots
+## 8. iPhone, iPad, ordinateur : l'appli web BORA
+L'APK ne s'installe que sur Android. Sur **iPhone** (ou tout autre appareil), l'ESP32 fournit une **appli web** :
+1. Connectez l'iPhone au Wi-Fi **« BORA-Maison »** (« Pas d'accès Internet » → rester connecté).
+2. Ouvrez **Safari** à l'adresse **`http://192.168.4.1`**.
+3. Bouton **Partager** (carré avec flèche) → **« Sur l'écran d'accueil »** → l'icône **BORA** apparaît comme une appli.
+
+Vous y trouvez : ON/OFF et curseurs des 4 lampes, Tout allumer/éteindre, l'alarme, et **« Parler à BORA »** :
+tapez une phrase, ou touchez le champ puis le **🎤 du clavier de l'iPhone** pour dicter, puis **OK**.
+BORA comprend les mêmes phrases que l'appli Android et répond à voix haute (case « Réponses parlées »).
+L'affichage se met à jour tout seul toutes les 4 secondes (si quelqu'un d'autre change une lampe).
+
+> Pour modifier la page : éditez `esp32/web/index.html`, puis lancez `python3 esp32/web/generer.py`
+> (recopie la page dans les programmes ESP32) avant de téléverser.
+
+## 9. Ajouter des mots
 Fichier `android/app/src/main/java/com/maison/lampes/VoiceParser.kt` :
 listes `lampWords` (noms des pièces), les verbes (`baisse`, `eteins`, `allume`…) et `wakeRegex`
 (les façons dont Google peut écrire « BORA » : bora, borah, borra… ajoutez-en si besoin).
 
-## 9. Dépannage
+## 10. Dépannage
 - « ESP32 injoignable » : vérifiez que le téléphone est sur le même Wi-Fi (pas en 4G) et que l'adresse est bonne.
 - L'ESP32 ne se connecte qu'au Wi-Fi **2,4 GHz** (pas au 5 GHz).
 - `lampes.local` fonctionne sur PC et iPhone, mais pas sur tous les Android : utilisez plutôt l'adresse IP.

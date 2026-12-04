@@ -19,6 +19,7 @@
 #include <ESPmDNS.h>
 #include <Preferences.h>
 #include <RBDdimmer.h>
+#include "page_web.h"
 
 // ======== À MODIFIER ========
 // Maison SANS box : laissez false -> l'ESP32 crée tout de suite son Wi-Fi "BORA-Maison"
@@ -145,7 +146,7 @@ void setup() {
   }
   if (MDNS.begin(NOM_RESEAU)) MDNS.addService("http", "tcp", 80);
 
-  serveur.on("/", [] { serveur.send(200, "text/plain", "Lampes Maison 220V - utilisez l'application ou /set?l=1&v=50"); });
+  serveur.on("/", [] { serveur.send_P(200, "text/html", PAGE); });
   serveur.on("/etat", [] { envoyer(etat()); });
   serveur.on("/set", pageSet);
   serveur.on("/alarme", pageAlarme);
