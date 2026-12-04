@@ -111,7 +111,14 @@ function maj(txt){txt.trim().split("\n").forEach(l=>{
   $("r"+i).value=v;$("p"+i).textContent=v+" %";$("d"+i).style.background=v?`rgb(255,${160+v*95/200|0},${Math.min(120,v*1.2|0)})`:"#455A64"}
  m=l.match(/^A:([01])/);if(m){alOn=m[1]=="1";$("al").textContent=alOn?"🔕 Arrêter l'alarme":"🔔 Faire sonner l'alarme";$("al").classList.toggle("on",alOn)}});
  $("st").textContent="● Connecté";$("st").className="ok"}
-async function req(u){try{const r=await fetch(u,{cache:"no-store"});maj(await r.text())}catch(e){$("st").textContent="● ESP32 injoignable";$("st").className="ko"}}
+// Mode démo : page ouverte ailleurs que sur l'ESP32 (ou adresse terminée par ?demo) -> lampes simulées
+const DEMO=/[?&]demo/.test(location.search)||!/^(192\.168\.|10\.|172\.|lampes)/.test(location.hostname);
+const sim={L:[0,0,0,0],A:0};
+function simuler(u){const q=new URL(u,"http://x");
+ if(q.pathname=="/set")sim.L[q.searchParams.get("l")-1]=+q.searchParams.get("v");
+ if(q.pathname=="/alarme")sim.A=+q.searchParams.get("on");
+ maj(sim.L.map((v,i)=>`L${i+1}:${v}`).join("\n")+`\nA:${sim.A}`);$("st").textContent="● Mode démo (sans ESP32)"}
+async function req(u){if(DEMO)return simuler(u);try{const r=await fetch(u,{cache:"no-store"});maj(await r.text())}catch(e){$("st").textContent="● ESP32 injoignable";$("st").className="ko"}}
 function regler(i,v){v=Math.max(0,Math.min(100,v|0));niv[i]=v;return req(`/set?l=${i+1}&v=${v}`)}
 function alarme(on){return req(`/alarme?on=${on?1:0}`)}
 async function tout(on){for(const i of ALL)await regler(i,on?dern[i]:0)}

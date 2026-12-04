@@ -27,6 +27,11 @@ class EspLink(
     companion object { const val AP_ADDRESS = "192.168.4.1" }
 
     var address: String = AP_ADDRESS
+
+    /** Mode démo : pas d'ESP32, l'appli simule les lampes et l'alarme (pour tester sans matériel). */
+    var demo = false
+    private val demoLevels = IntArray(4)
+    private var demoAlarm = false
     private val ui = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
 
@@ -56,7 +61,24 @@ class EspLink(
         }
     }
 
+    /** Répond comme le ferait l'ESP32 : "L1:75" … "A:1". */
+    private fun demoAnswer(path: String): String {
+        Regex("^/set\\?l=([1-4])&v=(\\d+)").find(path)?.let {
+            demoLevels[it.groupValues[1].toInt() - 1] = it.groupValues[2].toInt().coerceIn(0, 100)
+        }
+        Regex("^/alarme\\?on=([01])").find(path)?.let { demoAlarm = it.groupValues[1] == "1" }
+        return demoLevels.mapIndexed { i, v -> "L${i + 1}:$v" }.joinToString("\n") + "\nA:${if (demoAlarm) 1 else 0}\n"
+    }
+
     private fun request(path: String) {
+        if (demo) {
+            val body = demoAnswer(path)
+            ui.post {
+                onOk("MODE DÉMO (sans ESP32)")
+                body.lines().filter { it.isNotBlank() }.forEach(onLine)
+            }
+            return
+        }
         val base = address.trim().removePrefix("http://").trimEnd('/')
         worker.execute {
             val (used, body) = try {

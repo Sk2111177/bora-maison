@@ -156,6 +156,7 @@ class MainActivity : AppCompatActivity() {
 
         val prefs = getSharedPreferences("config", MODE_PRIVATE)
         esp.address = prefs.getString("adresse", EspLink.AP_ADDRESS)!!
+        esp.demo = prefs.getBoolean("demo", false)
         btnConnect.setOnClickListener { askAddress() }
         findViewById<View>(R.id.btnTheme).setOnClickListener { chooseAppearance() }
         applyAppearance()
@@ -259,8 +260,16 @@ class MainActivity : AppCompatActivity() {
             .setView(input)
             .setPositiveButton("OK") { _, _ ->
                 esp.address = input.text.toString().trim()
-                getSharedPreferences("config", MODE_PRIVATE).edit().putString("adresse", esp.address).apply()
+                esp.demo = false
+                getSharedPreferences("config", MODE_PRIVATE).edit()
+                    .putString("adresse", esp.address).putBoolean("demo", false).apply()
                 txtStatus.text = "Connexion…"
+                esp.refresh()
+            }
+            .setNeutralButton("Mode démo") { _, _ ->
+                esp.demo = true
+                getSharedPreferences("config", MODE_PRIVATE).edit().putBoolean("demo", true).apply()
+                toast("Mode démo : l'appli simule l'ESP32. Pour le vrai : Adresse > OK")
                 esp.refresh()
             }
             .setNegativeButton("Annuler", null)

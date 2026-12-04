@@ -10,3 +10,6 @@ h = ("// Fichier généré à partir de esp32/web/index.html (python3 esp32/web/
 for dossier in ["LampesESP32", "LampesESP32_220V"]:
     (racine / dossier / "page_web.h").write_text(h, encoding="utf-8")
     print("écrit", dossier + "/page_web.h")
+# Démo en ligne (GitHub Pages) : même page, en mode démo automatique
+(racine.parent / "docs" / "index.html").write_text(html, encoding="utf-8")
+print("écrit docs/index.html")
