@@ -35,6 +35,8 @@ input[type=range]{flex:1;accent-color:var(--acc)}
 #mic{font-size:20px;padding:8px 14px}
 #rep{min-height:22px;margin-top:8px;color:var(--acc)}
 .h{font-size:13px;color:var(--mut);margin-top:6px}
+.mf{font-size:16px;color:var(--txt);margin-top:12px}.mf input{width:22px;height:22px}
+#mlEtat.on{color:#81C784}
 label{font-size:14px;color:var(--mut);display:flex;gap:6px;align-items:center;margin-top:8px}
 </style></head><body><div class="wrap">
 <div class="top"><h1>BORA Maison</h1><span id="st">Connexion…</span></div>
@@ -46,7 +48,9 @@ label{font-size:14px;color:var(--mut);display:flex;gap:6px;align-items:center;ma
 <button id="mic" title="Parler">🎤</button><button onclick="envoyer()">OK</button></div>
 <div id="rep"></div>
 <div class="h" id="hint">Tapez une phrase, ou touchez le champ puis le 🎤 du clavier pour dicter.</div>
-<label><input type="checkbox" id="voix" checked> Réponses parlées de BORA</label></div>
+<label><input type="checkbox" id="voix" checked> Réponses parlées de BORA</label>
+<label class="mf"><input type="checkbox" id="mainsLibres"> 🎙️ <b>Mains libres</b> : dites « BORA, allume le salon »</label>
+<div class="h" id="mlEtat"></div></div>
 </div>
 <script>
 /*PARSER*/
@@ -98,6 +102,8 @@ function parse(raw){
  if(has(t,"que sais tu faire","aide","tu peux faire quoi"))return{type:"chat",reply:"Je peux allumer, éteindre ou baisser la lumière du salon, du balcon, de la cuisine et de la chambre, et faire sonner l'alarme."};
  if(has(t,"bonjour","salut","bonsoir","coucou"))return{type:"chat",reply:"Bonjour ! Que puis-je faire pour vous ?"};
  return null}
+function hasWake(r){WAKE.lastIndex=0;return WAKE.test(norm(r))}
+function onlyWake(r){return hasWake(r)&&!prep(r).replace(/\b(ok|okay|hey|he|eh|dis|salut|allo|oui)\b/g,"").trim()}
 /*FIN*/
 const NOMS=["Salon","Balcon","Cuisine","Chambre"];
 let niv=[0,0,0,0],dern=[100,100,100,100],alOn=false,ask=null,askT=0,lastA=null,lastL=null;
@@ -125,12 +131,16 @@ async function tout(on){for(const i of ALL)await regler(i,on?dern[i]:0)}
 setInterval(()=>req("/etat"),4000);req("/etat");
 function lt(l){return l.length==4?"toutes les lampes":l.length==1?ART[l[0]]:l.slice(0,-1).map(i=>ART[i]).join(", ")+" et "+ART[l.at(-1)]}
 function dire(s){$("rep").textContent="BORA : "+s;if($("voix").checked&&window.speechSynthesis){speechSynthesis.cancel();
- const u=new SpeechSynthesisUtterance(s);u.lang="fr-FR";speechSynthesis.speak(u)}}
+ const u=new SpeechSynthesisUtterance(s);u.lang="fr-FR";
+ parle=true;stopEcoute();                       // BORA ne doit pas s'écouter parler
+ u.onend=u.onerror=()=>{parle=false;ecouter()};
+ speechSynthesis.speak(u);setTimeout(()=>{if(parle&&!speechSynthesis.speaking){parle=false;ecouter()}},8000)}}
 function statut(l){const on=l.filter(i=>niv[i]>0);let s;
  if(l.length==1)s=ART[l[0]].replace(/^./,c=>c.toUpperCase())+(niv[l[0]]?` est allumé${l[0]>=2?"e":""} à ${niv[l[0]]} pour cent.`:` est éteint${l[0]>=2?"e":""}.`);
  else if(!on.length)s="Toutes les lampes sont éteintes.";
  else s="Allumé : "+on.map(i=>ART[i]+" à "+niv[i]+" pour cent").join(", ")+(on.length<l.length?". Le reste est éteint.":".");
  return s+(alOn?" Attention, l'alarme sonne.":"")}
+let suiteJusqua=0,attenteJusqua=0,parle=false;
 async function exec(c){
  if(c.type=="toggle"){c=c.followUp&&lastA?build(lastA,c.lamps,lastL):c.lamps.every(i=>niv[i]>0)?{type:"off",lamps:c.lamps}:{type:"on",lamps:c.lamps}}
  switch(c.type){
@@ -143,7 +153,8 @@ async function exec(c){
 async function exec2(c){
  lastA=c.type=="change"?(c.delta<0?"lower":"raise"):c.type;lastL=c.level??null;
  for(const i of c.lamps){if(c.type=="on")await regler(i,dern[i]);else if(c.type=="off")await regler(i,0);else if(c.type=="set")await regler(i,c.level);
-  else await regler(i,Math.max(c.delta<0&&niv[i]>0?10:0,Math.min(100,niv[i]+c.delta)))}}
+  else await regler(i,Math.max(c.delta<0&&niv[i]>0?10:0,Math.min(100,niv[i]+c.delta)))}
+ suiteJusqua=Date.now()+7000}
 function comprendre(phrases){
  if(ask&&Date.now()-askT<20000){for(const p of phrases){const l=lampsIn(prep(p));if(l.length){const a=ask;ask=null;return exec(build(a.action,l,a.level))}}}
  for(const p of phrases){const c=parse(p);if(c){ask=null;return exec(c)}}
@@ -158,5 +169,35 @@ $("mic").onclick=()=>{
  r.onresult=e=>{const res=[...e.results[0]].map(x=>x.transcript);$("q").value=res[0];setTimeout(()=>{$("q").value="";comprendre(res)},300)};
  r.onerror=()=>{$("q").focus();$("hint").textContent="Micro indisponible ici : touchez le 🎤 du clavier pour dicter, puis OK."};
  try{r.start()}catch(e){r.onerror()}};
+
+// ---------- Mode mains libres : écoute continue, réagit à « BORA » ----------
+let ml=false,rec=null,ecoute=false,verrou=null;
+function etatML(t,ok){$("mlEtat").textContent=t;$("mlEtat").className="h"+(ok?" on":"")}
+function stopEcoute(){if(rec&&ecoute){try{rec.abort()}catch(e){}}ecoute=false}
+function ecouter(){
+ if(!ml||parle||ecoute||document.hidden)return;
+ if(!rec){rec=new SR();rec.lang="fr-FR";rec.continuous=true;rec.interimResults=false;rec.maxAlternatives=5;
+  rec.onresult=e=>{for(let k=e.resultIndex;k<e.results.length;k++)if(e.results[k].isFinal)entendu([...e.results[k]].map(x=>x.transcript))};
+  rec.onend=()=>{ecoute=false;if(ml&&!parle)setTimeout(ecouter,300)};
+  rec.onerror=e=>{if(e.error=="not-allowed"||e.error=="service-not-allowed"){arretML(
+   "Micro refusé. Ouvrez cette page dans Safari (pas dans une autre appli) et autorisez le micro : Réglages > Safari > Micro.")}}}
+ try{rec.start();ecoute=true;etatML("● BORA vous écoute… dites « BORA » puis votre ordre",true)}catch(e){ecoute=false}}
+function entendu(res){
+ const maintenant=Date.now(),reveil=res.some(hasWake),attente=maintenant<attenteJusqua,
+  question=ask&&maintenant-askT<20000,suite=maintenant<suiteJusqua;
+ if(!reveil&&!attente&&!question&&!suite)return;          // conversation qui ne s'adresse pas à BORA
+ $("q").value=res[0];setTimeout(()=>$("q").value="",1500);
+ if(res.some(onlyWake)){attenteJusqua=maintenant+8000;return dire("Oui ?")}
+ if(!reveil&&!attente&&!question){                       // dans les secondes après un ordre : seulement « et … aussi »
+  const c=res.map(parse).find(x=>x);if(!(c&&c.type=="toggle"&&c.followUp))return}
+ attenteJusqua=0;comprendre(res)}
+async function demarrerML(){
+ if(!SR){$("mainsLibres").checked=false;return etatML("Reconnaissance vocale indisponible ici. Ouvrez la page dans Safari (iPhone) ou Chrome (Android).")}
+ ml=true;try{verrou=await navigator.wakeLock?.request("screen")}catch(e){}   // garde l'écran allumé
+ ecouter()}
+function arretML(msg){ml=false;$("mainsLibres").checked=false;stopEcoute();try{verrou?.release()}catch(e){}verrou=null;etatML(msg||"Mains libres désactivé")}
+$("mainsLibres").onchange=e=>e.target.checked?demarrerML():arretML();
+document.addEventListener("visibilitychange",async()=>{if(document.hidden)stopEcoute();
+ else if(ml){try{verrou=await navigator.wakeLock?.request("screen")}catch(e){}ecouter()}});
 </script></body></html>
 )HTML";

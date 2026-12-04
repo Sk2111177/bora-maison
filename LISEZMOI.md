@@ -134,6 +134,12 @@ tapez une phrase, ou touchez le champ puis le **🎤 du clavier de l'iPhone** po
 BORA comprend les mêmes phrases que l'appli Android et répond à voix haute (case « Réponses parlées »).
 L'affichage se met à jour tout seul toutes les 4 secondes (si quelqu'un d'autre change une lampe).
 
+**Mode mains libres (iPhone)** : cochez **🎙️ Mains libres**, autorisez le micro, puis parlez sans toucher
+le téléphone : « BORA, allume le salon », « BORA » → « Oui ? » → « éteins tout », « et la cuisine aussi »…
+L'écran reste allumé ; la page doit rester ouverte au premier plan. À ouvrir **dans Safari**
+(pas dans le navigateur intégré d'une autre appli, qui bloque souvent le micro).
+Si le micro est refusé : *Réglages > Safari > Micro > Autoriser* (ou *Demander*).
+
 > Pour modifier la page : éditez `esp32/web/index.html`, puis lancez `python3 esp32/web/generer.py`
 > (recopie la page dans les programmes ESP32) avant de téléverser.
 
