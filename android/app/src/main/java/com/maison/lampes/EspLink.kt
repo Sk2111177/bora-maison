@@ -21,10 +21,12 @@ class EspLink(
     private val onOk: (String) -> Unit,
     private val onError: (String) -> Unit,
     private val onLine: (String) -> Unit,
+    /** Appelé quand l'ESP32 a été trouvé à une autre adresse (pour la mémoriser). */
+    private val onAddressFound: (String) -> Unit = {},
 ) {
     companion object { const val AP_ADDRESS = "192.168.4.1" }
 
-    var address: String = "192.168.1.50"
+    var address: String = AP_ADDRESS
     private val ui = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
 
@@ -67,7 +69,11 @@ class EspLink(
                 if (body == null) {
                     onError("ESP32 injoignable ($base)")
                 } else {
-                    onOk(if (used == AP_ADDRESS && base != AP_ADDRESS) "réseau BORA-Maison" else used!!)
+                    if (used == AP_ADDRESS && base != AP_ADDRESS && address.trim() == base) {
+                        address = AP_ADDRESS            // les prochaines commandes iront directement au bon endroit
+                        onAddressFound(AP_ADDRESS)
+                    }
+                    onOk(if (used == AP_ADDRESS) "réseau BORA-Maison" else used!!)
                     body.lines().map { it.trim() }.filter { it.isNotEmpty() }.forEach(onLine)
                 }
             }

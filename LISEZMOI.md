@@ -50,13 +50,14 @@ Programme : `esp32/LampesESP32_220V/LampesESP32_220V.ino`
 1. IDE Arduino → *Fichier > Préférences* → « URL de gestionnaire de cartes » :
    `https://espressif.github.io/arduino-esp32/package_esp32_index.json`
 2. *Outils > Type de carte > Gestionnaire de cartes* → installez **esp32 by Espressif**.
-3. Ouvrez le programme, modifiez en haut : **nom du Wi-Fi**, **mot de passe** et l'**adresse IP fixe**
-   (ex. `192.168.1.50` ; elle doit être dans le même réseau que votre box : souvent 192.168.1.x ou 192.168.0.x).
+3. Ouvrez le programme. En haut, `AVEC_BOX = false` (maison **sans box**) : l'ESP32 crée aussitôt son
+   propre Wi-Fi **« BORA-Maison »**. **Changez le mot de passe** `AP_MDP` (8 caractères minimum).
+   *(S'il y a un jour une box : mettez `AVEC_BOX = true` et renseignez nom / mot de passe / IP de la box.)*
 4. Carte « **ESP32 Dev Module** », bon port COM → Téléverser
    (si « Connecting.... » bloque, maintenez le bouton **BOOT** de l'ESP32).
-5. Moniteur série à **115200 bauds** : l'ESP32 affiche « Connecté ! Adresse IP : … ».
-6. **Test sans l'appli** : sur le téléphone (connecté au même Wi-Fi), ouvrez Chrome à l'adresse
-   `http://192.168.1.50` → une petite page avec ON/OFF et curseurs apparaît.
+5. Moniteur série à **115200 bauds** : « Réseau Wi-Fi "BORA-Maison" créé. Adresse : 192.168.4.1 ».
+6. **Test sans l'appli** : connectez le téléphone au Wi-Fi « BORA-Maison », ouvrez Chrome à l'adresse
+   `http://192.168.4.1` → une petite page avec ON/OFF et curseurs apparaît.
 
 ## 4. Installer l'application Android
 1. Installez **Android Studio** (gratuit) : https://developer.android.com/studio
@@ -65,9 +66,11 @@ Programme : `esp32/LampesESP32_220V/LampesESP32_220V.ino`
 4. Cliquez ▶ **Run**. (Ou *Build > Build APK(s)* pour obtenir un fichier .apk à installer.)
 
 ## 5. Utilisation
-1. Le téléphone doit être connecté au **même Wi-Fi** que l'ESP32.
-2. Ouvrez l'appli → bouton **Adresse** → tapez l'adresse de l'ESP32 (ex. `192.168.1.50`) → OK.
-   Elle est mémorisée : à faire une seule fois. Le haut de l'écran affiche « Connecté : … ».
+1. Connectez le téléphone au Wi-Fi **« BORA-Maison »** (mot de passe choisi dans le programme).
+   Android dit « Pas d'accès Internet » → choisissez **Rester connecté** / **Oui** (et cochez « Ne plus demander »).
+   Plusieurs téléphones peuvent se connecter en même temps.
+2. Ouvrez l'appli : elle trouve l'ESP32 toute seule (adresse `192.168.4.1`, déjà réglée).
+   Le haut de l'écran affiche « Connecté : réseau BORA-Maison ».
 3. Boutons **ON / OFF** et curseur de **luminosité** pour chaque pièce.
 4. L'assistant s'appelle **BORA**. Deux façons de lui parler :
    - **Bouton « Parler à BORA »** : appuyez puis parlez. Vous pouvez dire « BORA » ou non.

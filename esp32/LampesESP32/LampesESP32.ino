@@ -26,6 +26,10 @@
 #include <Preferences.h>
 
 // ======== À MODIFIER ========
+// Maison SANS box : laissez false -> l'ESP32 crée tout de suite son Wi-Fi "BORA-Maison"
+// (adresse 192.168.4.1). Mettez true seulement si une box Wi-Fi est installée un jour.
+const bool AVEC_BOX = false;
+// Nom / mot de passe de la box (ignorés si AVEC_BOX = false)
 const char* WIFI_NOM  = "NomDeVotreWiFi";
 const char* WIFI_MDP  = "MotDePasseWiFi";
 const char* NOM_RESEAU = "lampes";          // -> http://lampes.local
@@ -34,7 +38,7 @@ const bool IP_FIXE = true;
 IPAddress ip(192, 168, 1, 50), passerelle(192, 168, 1, 1), masque(255, 255, 255, 0), dns(192, 168, 1, 1);
 // Sans box (ou box en panne) : l'ESP32 crée son propre Wi-Fi
 const char* AP_NOM = "BORA-Maison";
-const char* AP_MDP = "bora1234";               // 8 caractères minimum
+const char* AP_MDP = "bora1234";               // CHANGEZ-LE ! 8 caractères minimum
 // ============================
 
 const char* NOMS[4] = {"Salon", "Balcon", "Cuisine", "Chambre"};
@@ -142,7 +146,7 @@ void demarrerReseauBora() {
   WiFi.disconnect(true);
   WiFi.mode(WIFI_AP);
   WiFi.softAP(AP_NOM, AP_MDP);
-  Serial.print("Box introuvable -> réseau Wi-Fi \"");
+  Serial.print(AVEC_BOX ? "Box introuvable -> réseau Wi-Fi \"" : "Réseau Wi-Fi \"");
   Serial.print(AP_NOM);
   Serial.print("\" créé. Adresse : ");
   Serial.println(WiFi.softAPIP());            // 192.168.4.1
@@ -172,7 +176,7 @@ void setup() {
     cible[i] = min((int)prefs.getUChar(NOMS[i], 0), 100);   // état avant coupure
   }
   WiFi.setAutoReconnect(true);
-  connecterWiFi();
+  if (AVEC_BOX) connecterWiFi(); else demarrerReseauBora();
   if (MDNS.begin(NOM_RESEAU)) MDNS.addService("http", "tcp", 80);
 
   serveur.on("/", [] { serveur.send_P(200, "text/html", PAGE); });

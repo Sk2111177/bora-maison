@@ -62,6 +62,9 @@ class MainActivity : AppCompatActivity() {
         onOk = { addr -> txtStatus.text = "Connecté : $addr" },
         onError = { msg -> txtStatus.text = msg },
         onLine = ::onEspLine,
+        onAddressFound = { addr ->
+            getSharedPreferences("config", MODE_PRIVATE).edit().putString("adresse", addr).apply()
+        },
     ) }
 
     // ---------- Apparence : couleurs et photo de fond ----------
@@ -152,7 +155,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val prefs = getSharedPreferences("config", MODE_PRIVATE)
-        esp.address = prefs.getString("adresse", "192.168.1.50")!!
+        esp.address = prefs.getString("adresse", EspLink.AP_ADDRESS)!!
         btnConnect.setOnClickListener { askAddress() }
         findViewById<View>(R.id.btnTheme).setOnClickListener { chooseAppearance() }
         applyAppearance()
@@ -246,13 +249,13 @@ class MainActivity : AppCompatActivity() {
     private fun askAddress() {
         val input = EditText(this).apply {
             setText(esp.address)
-            hint = "192.168.1.50 ou lampes.local"
+            hint = "192.168.4.1"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         }
         AlertDialog.Builder(this)
             .setTitle("Adresse de l'ESP32")
-            .setMessage("L'adresse IP s'affiche dans le Moniteur série de l'ESP32 au démarrage.\n" +
-                "Sans box : connectez le téléphone au Wi-Fi « BORA-Maison » et mettez 192.168.4.1")
+            .setMessage("Sans box : connectez le téléphone au Wi-Fi « BORA-Maison », adresse 192.168.4.1.\n" +
+                "Avec une box : l'adresse s'affiche dans le Moniteur série de l'ESP32.")
             .setView(input)
             .setPositiveButton("OK") { _, _ ->
                 esp.address = input.text.toString().trim()
