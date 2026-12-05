@@ -54,7 +54,7 @@ label{font-size:14px;color:var(--mut);display:flex;gap:6px;align-items:center;ma
 const LW=[["salon","sejour","living"],["balcon","terrasse","veranda","dehors","exterieur","jardin"],["cuisine"],["chambre"]];
 const ART=["le salon","le balcon","la cuisine","la chambre"],ALL=[0,1,2,3];
 const NB=[["quatre vingt dix",90],["quatre vingts",80],["quatre vingt",80],["soixante dix",70],["soixante",60],["cinquante",50],["quarante",40],["trente",30],["vingt",20],["dix",10],["cent",100]];
-const WAKE=/\b(bora|borah|borra|bohra|boras|borat|baura|bauras|bo ra)\b/g;
+const WAKE=/\b(bora|borah|borra|bohra|boras|borat|baura|bauras|bo ra|borrah|bowra|dora|laura|lora)\b/g;
 function norm(s){return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[’'`-]/g," ").replace(/[^a-z0-9% ]/g," ").replace(/\s+/g," ")}
 function prep(r){return " "+norm(r).replace(WAKE," ").replace(/\s+/g," ").trim()+" "}
 const has=(t,...w)=>w.some(x=>t.includes(x));
