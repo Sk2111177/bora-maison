@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -97,6 +98,18 @@ class MainActivity : AppCompatActivity() {
     private var recognizer: SpeechRecognizer? = null
     private var handsFree = false
     private var listening = false
+
+    // Coupe les bips du micro Google pendant l'écoute continue (mains libres)
+    private val audio by lazy { getSystemService(AudioManager::class.java) }
+    private var beepsMuted = false
+    private val beepStreams = intArrayOf(AudioManager.STREAM_MUSIC, AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_SYSTEM)
+    private fun muteBeeps(mute: Boolean) {
+        if (mute == beepsMuted) return
+        beepsMuted = mute
+        for (st in beepStreams) try {
+            audio?.adjustStreamVolume(st, if (mute) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE, 0)
+        } catch (_: Exception) {}
+    }
     private var resumed = false
     /** Après « BORA » tout seul, la phrase suivante est acceptée sans le nom, pendant 8 s. */
     private var awaitingUntil = 0L
@@ -286,6 +299,7 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         resumed = false
         stopListening()
+        muteBeeps(false)
         super.onPause()
     }
 
@@ -321,6 +335,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             stopListening()
+            muteBeeps(false)
             recognizer?.destroy(); recognizer = null
             txtHeard.text = "Mains libres désactivé"
         }
@@ -340,6 +355,7 @@ class MainActivity : AppCompatActivity() {
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
         }
         listening = true
+        muteBeeps(true)
         r.startListening(intent)
     }
 
@@ -397,7 +413,10 @@ class MainActivity : AppCompatActivity() {
         val following = now() < followUntil
 
         // En mains libres, on ignore les conversations qui ne s'adressent pas à BORA
-        if (requireWakeWord && !woken && !awaiting && !asking && !following) return
+        if (requireWakeWord && !woken && !awaiting && !asking && !following) {
+            txtHeard.text = "« $first » — ignoré : dites « BORA » avant l'ordre"
+            return
+        }
 
         // « BORA » tout seul -> BORA répond « Oui ? » et attend l'ordre
         if (results.any { VoiceParser.isOnlyWakeWord(it) }) {
@@ -424,7 +443,10 @@ class MainActivity : AppCompatActivity() {
 
         // Sans « BORA », dans les secondes qui suivent un ordre : seulement « et … aussi »
         val freeSpeech = requireWakeWord && !woken && !awaiting && !asking
-        if (freeSpeech && !(cmd is VoiceCommand.Toggle && cmd.followUp)) return
+        if (freeSpeech && !(cmd is VoiceCommand.Toggle && cmd.followUp)) {
+            txtHeard.text = "« $first » — ignoré : dites « BORA » avant l'ordre"
+            return
+        }
 
         if (cmd == null) {
             txtHeard.text = "« $first » — je n'ai pas compris"
@@ -508,6 +530,7 @@ class MainActivity : AppCompatActivity() {
         if (!ttsReady) { maybeRelaunchPopup(); return }
         speaking = true
         stopListening()   // BORA ne doit pas s'écouter parler
+        muteBeeps(false)  // sinon on n'entendrait pas BORA répondre
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "bora")
     }
 
@@ -589,6 +612,7 @@ class MainActivity : AppCompatActivity() {
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
     override fun onDestroy() {
+        muteBeeps(false)
         recognizer?.destroy()
         tts?.shutdown()
         esp.close()

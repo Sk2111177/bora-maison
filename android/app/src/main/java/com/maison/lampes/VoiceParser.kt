@@ -37,7 +37,7 @@ sealed class VoiceCommand {
 object VoiceParser {
 
     /** Le nom de l'assistant et les façons dont Google peut l'écrire. */
-    private val wakeRegex = Regex("\\b(bora|borah|borra|bohra|boras|borat|baura|bauras|bo ra|bora's)\\b")
+    private val wakeRegex = Regex("\\b(bora|borah|borra|bohra|boras|borat|baura|bauras|bo ra|bora's|borrah|bowra|dora|laura|lora|bora bora)\\b")
 
     private val lampWords = listOf(
         listOf("salon", "sejour", "living"),                                       // 0
