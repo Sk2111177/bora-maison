@@ -9,12 +9,13 @@ Programme : `LaveMainsESP32/LaveMainsESP32.ino`
 
 | Élément | Qté | Remarque |
 |---|---|---|
-| ESP32 DevKit (ESP32-WROOM-32) | 1 | |
-| Capteur ultrasons **HC-SR04** | 2 | un par poste (le **HC-SR04P** marche en 3,3 V et évite le pont diviseur) |
+| ESP32 DevKit (ESP32-WROOM-32, USB-C) | 1 | |
+| Capteur ultrasons **HC-SR04** (modèle bleu à broches Trig/RX/SCL, Echo/TX/SDA) | 2 | un par poste ; ce modèle fonctionne en **3,3 V** → pas de pont diviseur |
 | Électropompe **12 V DC** (pompe immergée ou pompe à membrane) | 2 | ~3 à 5 L/min suffit pour un robinet |
 | **MOSFET IRLB8721** + diode **1N5819** (ou 1N4007) + résistances 100 Ω et 10 kΩ | 2 de chaque | commande de chaque pompe — *ou* un **module relais 2 canaux** |
-| Résistances **1 kΩ** et **2 kΩ** | 2 + 2 | ponts diviseurs pour les ECHO (pas besoin avec HC-SR04P) |
-| **Flotteur de niveau** (interrupteur à flotteur) | 2 | n°1 en **bas** du réservoir d'eau propre (niveau bas), n°2 en **haut** du réservoir d'eau sale (niveau plein) |
+| Résistances **1 kΩ** et **2 kΩ** | 2 + 2 | *seulement* si les capteurs ultrasons sont alimentés en 5 V |
+| **Capteur d'eau « Water Sensor »** (plaque rouge, broches S + −) | 1 | en **haut** du réservoir d'**eau sale** : bloque les pompes quand il est plein |
+| Flotteur de niveau (optionnel) | 1 | en bas du réservoir d'**eau propre** : allume la LED rouge si l'eau manque |
 | LED **rouge** + LED **jaune** + 2 résistances **220 Ω** | 1 de chaque | voyants « eau propre basse » et « eau sale pleine » |
 | Alimentation **12 V** (≥ 3 A pour 2 pompes) | 1 | |
 | Convertisseur **12 V → 5 V** (ex. LM2596 / mini-buck) | 1 | alimente l'ESP32 (VIN) et les capteurs |
@@ -26,22 +27,33 @@ Programme : `LaveMainsESP32/LaveMainsESP32.ino`
 
 ## 2. Câblage
 
-### Capteurs (alimentés en 5 V)
+### Capteurs ultrasons (alimentés en 3,3 V)
 ```
-HC-SR04 n°1              ESP32
- VCC  ------------------ 5V (VIN)
- GND  ------------------ GND
- TRIG ------------------ GPIO 5
- ECHO --[1kΩ]--+-------- GPIO 18
-               |
-             [2kΩ]
-               |
-              GND
+HC-SR04 n°1                 ESP32
+ Vcc            ----------- 3V3
+ Trig/RX/SCL    ----------- GPIO 5
+ Echo/TX/SDA    ----------- GPIO 18
+ Gnd            ----------- GND
 
-HC-SR04 n°2 : pareil avec TRIG -> GPIO 19, ECHO (via pont 1k/2k) -> GPIO 21
+HC-SR04 n°2 : pareil avec Trig -> GPIO 19, Echo -> GPIO 21
 ```
-Le pont diviseur ramène le 5 V de ECHO à 3,3 V : **indispensable** pour ne pas abîmer l'ESP32
-(sauf avec un HC-SR04P alimenté en 3,3 V).
+Votre modèle de HC-SR04 accepte le 3,3 V : l'ECHO sort alors en 3,3 V, sans danger pour l'ESP32.
+⚠️ **Si vous l'alimentez en 5 V** (VIN), ajoutez obligatoirement le pont diviseur sur ECHO :
+`ECHO --[1kΩ]--+-- GPIO 18` et `+--[2kΩ]-- GND`.
+Laissez le petit plot « I/O » au dos tel quel (mode Trig/Echo, celui par défaut).
+
+### Capteur d'eau du réservoir d'eau sale (« Water Sensor » rouge)
+```
+Water Sensor            ESP32
+ S  (signal) ---------- GPIO 32
+ +  (alimentation) ---- GPIO 33   (l'ESP32 l'alimente seulement pendant la mesure)
+ -  ------------------- GND
+```
+- Fixez la plaque **verticalement**, pistes vers le bas, le **bas des pistes à ~5 cm sous le bord**
+  du réservoir : quand l'eau sale touche les pistes, les pompes s'arrêtent et la LED jaune s'allume.
+- La partie avec les composants et les broches doit rester **au sec** (seules les pistes vont dans l'eau) ;
+  protégez les soudures avec de la colle chaude ou du vernis.
+- Il n'est alimenté qu'un instant toutes les 0,5 s : cela évite que l'eau ronge ses pistes.
 
 ### Pompes (une fois par poste)
 ```
@@ -60,8 +72,7 @@ le contact du relais coupe le +12 V de chaque pompe. Dans le programme, mettez
 
 ### Flotteurs et voyants
 ```
-Flotteur EAU PROPRE (en bas du réservoir propre) : un fil -> GPIO 27, l'autre -> GND
-Flotteur EAU SALE   (en haut du réservoir sale)  : un fil -> GPIO 32, l'autre -> GND
+Flotteur EAU PROPRE (optionnel, en bas du réservoir propre) : un fil -> GPIO 27, l'autre -> GND
 
 GPIO 4  --[220Ω]-- LED ROUGE (+) , (–) -> GND     = eau propre BASSE
 GPIO 23 --[220Ω]-- LED JAUNE (+) , (–) -> GND     = eau sale PLEINE
@@ -77,8 +88,12 @@ GPIO 23 --[220Ω]-- LED JAUNE (+) , (–) -> GND     = eau sale PLEINE
 La LED bleue de la carte (GPIO 2) clignote aussi dès que les pompes sont bloquées.
 Il suffit de remplir / vider le réservoir : tout redémarre seul.
 
-**Placement du flotteur d'eau sale** : fixez-le à environ **5 cm sous le bord** du réservoir,
-pour garder une marge (l'eau d'un lavage en cours continue de couler dans le réservoir).
+**Réglage du capteur d'eau sale** : ouvrez le Moniteur série (115200). Toutes les 3 s s'affiche
+`Capteur eau sale : 0 (plein a partir de 800)`. Notez la valeur à sec, puis pistes trempées dans l'eau,
+et réglez `SEUIL_EAU_SALE` entre les deux (et `SEUIL_EAU_SALE_OK` un peu en dessous).
+
+Le flotteur d'eau propre est **désactivé par défaut** (`UTILISER_FLOTTEUR = false`) puisque vous n'en avez
+pas encore ; quand vous en installez un, mettez `true` : la LED rouge s'allumera si l'eau propre manque.
 
 ## 3. Installer le programme
 1. IDE Arduino → paquet **esp32 by Espressif** (comme pour BORA), carte **ESP32 Dev Module**.
@@ -94,10 +109,11 @@ pour garder une marge (l'eau d'un lavage en cours continue de couler dans le ré
 | `DELAI_ARRET_MS` | 1500 | l'eau coule encore 1,5 s après le départ des mains |
 | `DUREE_MAX_MS` | 30000 | 30 s maximum, puis il faut retirer et remettre les mains |
 | `POMPE_ACTIVE_HAUT` | true | `true` = MOSFET ; `false` = module relais classique |
-| `UTILISER_FLOTTEUR` | true | `false` seulement pour des essais sans flotteur |
+| `UTILISER_FLOTTEUR` | false | `true` quand un flotteur est installé dans le réservoir d'eau propre |
 | `FLOTTEUR_FERME_SI_EAU` | true | à inverser si les pompes refusent de démarrer réservoir plein |
-| `UTILISER_FLOTTEUR_SALE` | true | `false` seulement pour des essais sans flotteur d'eau sale |
-| `FLOTTEUR_SALE_FERME_SI_PLEIN` | true | à inverser si la LED jaune s'allume alors que le réservoir sale est vide |
+| `UTILISER_CAPTEUR_SALE` | true | `false` seulement pour des essais sans le capteur d'eau sale |
+| `SEUIL_EAU_SALE` | 800 | valeur (0–4095) à partir de laquelle le réservoir sale est « plein » |
+| `SEUIL_EAU_SALE_OK` | 400 | sous cette valeur, le réservoir redevient « OK » |
 
 ## 5. Conseils d'installation
 - Placez chaque capteur **au-dessus de la zone des mains**, à côté de la sortie d'eau, orienté vers le bas,

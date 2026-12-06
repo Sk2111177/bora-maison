@@ -8,14 +8,16 @@
     - Sécurité : 30 s maximum d'affilée ; pour relancer, retirer les mains puis les remettre.
     - Sécurité : si le réservoir d'EAU PROPRE est bas (flotteur 1), les pompes s'arrêtent
       et la LED ROUGE s'allume.
-    - Sécurité : si le réservoir d'EAU SALE est plein (flotteur 2), les pompes s'arrêtent
+    - Sécurité : si le réservoir d'EAU SALE est plein (capteur « Water Sensor »), les pompes s'arrêtent
       (sinon il déborderait) et la LED JAUNE s'allume.
 
   Câblage (détails dans LISEZMOI.md) :
-    Poste 1 : HC-SR04 TRIG -> GPIO 5    ECHO -> pont diviseur -> GPIO 18    Pompe 1 -> GPIO 25
-    Poste 2 : HC-SR04 TRIG -> GPIO 19   ECHO -> pont diviseur -> GPIO 21    Pompe 2 -> GPIO 26
+    Poste 1 : HC-SR04 TRIG -> GPIO 5    ECHO -> GPIO 18    Pompe 1 -> GPIO 25
+    Poste 2 : HC-SR04 TRIG -> GPIO 19   ECHO -> GPIO 21    Pompe 2 -> GPIO 26
+    (capteurs alimentés en 3,3 V : pas de pont diviseur ; en 5 V : pont 1k/2k obligatoire sur ECHO)
     Flotteur eau propre (niveau bas) : GPIO 27 <-> GND    LED rouge "eau propre basse" : GPIO 4
-    Flotteur eau sale (niveau haut)  : GPIO 32 <-> GND    LED jaune "eau sale pleine"  : GPIO 23
+    Capteur d'eau "Water Sensor" (réservoir sale) : S -> GPIO 32, + -> GPIO 33, - -> GND
+                                                    LED jaune "eau sale pleine"  : GPIO 23
     LED bleue de la carte (GPIO 2) : clignote dès qu'un réservoir bloque les pompes.
 
   Carte dans l'IDE Arduino : "ESP32 Dev Module".
@@ -34,20 +36,25 @@ const unsigned long PAUSE_MESURE_MS = 60;    // pause entre deux mesures (capteu
 const bool POMPE_ACTIVE_HAUT = true;
 
 // Flotteur de niveau. Mettez false si vous n'en installez pas (déconseillé : la pompe peut tourner à sec).
-const bool UTILISER_FLOTTEUR = true;
+// (par défaut false : pas encore de flotteur dans le réservoir propre -> la LED rouge reste éteinte)
+const bool UTILISER_FLOTTEUR = false;
 // true = le contact du flotteur est FERMÉ quand il y a de l'eau (cas le plus courant)
 const bool FLOTTEUR_FERME_SI_EAU = true;
 
-// Flotteur du réservoir d'EAU SALE, placé en HAUT du réservoir (près du bord).
-// Mettez false pour des essais sans ce flotteur.
-const bool UTILISER_FLOTTEUR_SALE = true;
-// true = le contact se FERME quand l'eau sale atteint le flotteur (réservoir plein).
-// Si les pompes refusent de démarrer alors que le réservoir sale est vide, mettez false.
-const bool FLOTTEUR_SALE_FERME_SI_PLEIN = true;
+// Capteur d'eau rouge « Water Sensor » dans le réservoir d'EAU SALE, fixé en HAUT
+// (le bas des pistes environ 5 cm sous le bord). Mettez false pour des essais sans lui.
+const bool UTILISER_CAPTEUR_SALE = true;
+// Valeur lue (0..4095) à partir de laquelle on considère le réservoir PLEIN.
+// Le Moniteur série affiche la valeur toutes les 3 s : notez-la à sec puis pistes dans l'eau,
+// et mettez un seuil entre les deux (sec ≈ 0, mouillé ≈ 1500 à 2500 selon l'eau).
+const int SEUIL_EAU_SALE = 800;
+// Le réservoir redevient « OK » seulement sous ce seuil-ci (évite de clignoter à la limite).
+const int SEUIL_EAU_SALE_OK = 400;
 // ================================================================
 
 const uint8_t PIN_FLOTTEUR      = 27;   // eau propre
-const uint8_t PIN_FLOTTEUR_SALE = 32;   // eau sale
+const uint8_t PIN_CAPTEUR_SALE  = 32;   // S du capteur d'eau (entrée analogique ADC1)
+const uint8_t PIN_ALIM_CAPTEUR  = 33;   // + du capteur : alimenté seulement pendant la mesure
 const uint8_t PIN_VOYANT        = 2;    // LED bleue de la carte
 const uint8_t PIN_LED_PROPRE    = 4;    // LED rouge : eau propre basse
 const uint8_t PIN_LED_SALE      = 23;   // LED jaune : eau sale pleine
@@ -75,7 +82,6 @@ bool propreBasPrecedent = false, salePleinPrecedent = false;
 /** Petit anti-rebond : l'eau qui bouge fait sautiller les flotteurs. */
 struct Flotteur { uint8_t pin; bool etat; bool brut; unsigned long depuis; };
 Flotteur fPropre = {PIN_FLOTTEUR, false, false, 0};
-Flotteur fSale   = {PIN_FLOTTEUR_SALE, false, false, 0};
 const unsigned long ANTI_REBOND_MS = 500;
 
 /** Renvoie true si le contact du flotteur est fermé (stable depuis 0,5 s). */
@@ -110,11 +116,41 @@ bool eauPropreOk() {
   return FLOTTEUR_FERME_SI_EAU ? ferme : !ferme;
 }
 
-/** Réservoir d'eau sale plein ? */
+/*
+  Réservoir d'eau sale plein ?
+  Le capteur n'est alimenté que quelques millisecondes par seconde : sinon le courant
+  permanent dans l'eau ronge ses pistes (électrolyse) en quelques semaines.
+  Il faut 2 lectures « plein » de suite pour bloquer (les vagues ne déclenchent rien).
+*/
+bool salePleinEtat = false;
+int  valeurSale = 0, lecturesPleines = 0;
+unsigned long derniereLectureSale = 0, dernierAffichageSale = 0;
+
 bool eauSalePleine() {
-  if (!UTILISER_FLOTTEUR_SALE) return false;
-  bool ferme = contactFerme(fSale);
-  return FLOTTEUR_SALE_FERME_SI_PLEIN ? ferme : !ferme;
+  if (!UTILISER_CAPTEUR_SALE) return false;
+  unsigned long t = millis();
+  if (t - derniereLectureSale >= 500) {
+    derniereLectureSale = t;
+    digitalWrite(PIN_ALIM_CAPTEUR, HIGH);
+    delay(10);
+    long somme = 0;
+    for (int i = 0; i < 4; i++) somme += analogRead(PIN_CAPTEUR_SALE);
+    digitalWrite(PIN_ALIM_CAPTEUR, LOW);
+    valeurSale = somme / 4;
+
+    if (!salePleinEtat) {
+      lecturesPleines = (valeurSale >= SEUIL_EAU_SALE) ? lecturesPleines + 1 : 0;
+      if (lecturesPleines >= 2) salePleinEtat = true;
+    } else if (valeurSale < SEUIL_EAU_SALE_OK) {
+      salePleinEtat = false;
+      lecturesPleines = 0;
+    }
+  }
+  if (t - dernierAffichageSale >= 3000) {
+    dernierAffichageSale = t;
+    Serial.printf("Capteur eau sale : %d (plein a partir de %d)\n", valeurSale, SEUIL_EAU_SALE);
+  }
+  return salePleinEtat;
 }
 
 void ouvrirEau(Poste& p) {
@@ -179,13 +215,15 @@ void setup() {
     commanderPompe(p, false);          // pompes à l'arrêt au démarrage
   }
   pinMode(PIN_FLOTTEUR, INPUT_PULLUP);
-  pinMode(PIN_FLOTTEUR_SALE, INPUT_PULLUP);
+  pinMode(PIN_ALIM_CAPTEUR, OUTPUT);
+  digitalWrite(PIN_ALIM_CAPTEUR, LOW);
+  analogReadResolution(12);                          // 0..4095
+  analogSetPinAttenuation(PIN_CAPTEUR_SALE, ADC_11db); // mesure jusqu'à ~3,3 V
   pinMode(PIN_VOYANT, OUTPUT);
   pinMode(PIN_LED_PROPRE, OUTPUT);
   pinMode(PIN_LED_SALE, OUTPUT);
   // Lecture initiale des flotteurs sans attendre l'anti-rebond
   fPropre.brut = fPropre.etat = (digitalRead(PIN_FLOTTEUR) == LOW);
-  fSale.brut   = fSale.etat   = (digitalRead(PIN_FLOTTEUR_SALE) == LOW);
   Serial.println("=== Lave-mains automatique : pret ===");
 }
 
