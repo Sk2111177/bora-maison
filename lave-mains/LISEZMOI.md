@@ -107,7 +107,7 @@ pas encore ; quand vous en installez un, mettez `true` : la LED rouge s'allumera
 | `DISTANCE_MAX_CM` | 15 | distance de détection des mains ; à ajuster selon la hauteur du capteur au-dessus du lavabo (le fond du lavabo doit être **plus loin** que cette valeur) |
 | `CONFIRMATIONS` | 2 | évite les démarrages intempestifs |
 | `DELAI_ARRET_MS` | 1500 | l'eau coule encore 1,5 s après le départ des mains |
-| `DUREE_MAX_MS` | 30000 | 30 s maximum, puis il faut retirer et remettre les mains |
+| `DUREE_MAX_MS` | 20000 | 20 s maximum, puis il faut retirer et remettre les mains |
 | `POMPE_ACTIVE_HAUT` | true | `true` = MOSFET ; `false` = module relais classique |
 | `UTILISER_FLOTTEUR` | false | `true` quand un flotteur est installé dans le réservoir d'eau propre |
 | `FLOTTEUR_FERME_SI_EAU` | true | à inverser si les pompes refusent de démarrer réservoir plein |

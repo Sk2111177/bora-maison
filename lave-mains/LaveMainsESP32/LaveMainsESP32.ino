@@ -5,7 +5,7 @@
   Fonctionnement :
     - L'enfant met les mains sous le robinet -> le capteur le détecte -> la pompe de CE poste démarre.
     - Il retire les mains -> l'eau s'arrête après 1,5 s.
-    - Sécurité : 30 s maximum d'affilée ; pour relancer, retirer les mains puis les remettre.
+    - Sécurité : 20 s maximum d'affilée ; pour relancer, retirer les mains puis les remettre.
     - Sécurité : si le réservoir d'EAU PROPRE est bas (flotteur 1), les pompes s'arrêtent
       et la LED ROUGE s'allume.
     - Sécurité : si le réservoir d'EAU SALE est plein (capteur « Water Sensor »), les pompes s'arrêtent
@@ -28,7 +28,7 @@ const int   DISTANCE_MIN_CM   = 2;      // plus près = mesure non fiable, ignor
 const int   DISTANCE_MAX_CM   = 15;     // mains détectées à 15 cm ou moins
 const int   CONFIRMATIONS     = 2;      // nb de mesures de suite avant d'ouvrir l'eau
 const unsigned long DELAI_ARRET_MS = 1500;   // l'eau coule encore 1,5 s après le départ des mains
-const unsigned long DUREE_MAX_MS   = 30000;  // 30 s maximum d'affilée
+const unsigned long DUREE_MAX_MS   = 20000;  // 20 s maximum d'affilée
 const unsigned long PAUSE_MESURE_MS = 60;    // pause entre deux mesures (capteurs à tour de rôle)
 
 // Module relais : la plupart s'activent avec un niveau BAS (LOW).
@@ -63,7 +63,7 @@ struct Poste {
   const char* nom;
   uint8_t trig, echo, pompe;
   bool eauOuverte;
-  bool bloque;               // après 30 s : attendre que les mains partent
+  bool bloque;               // après 20 s : attendre que les mains partent
   int detections;
   unsigned long debut, dernierVu, absentDepuis;
   unsigned long lavages;     // compteur pour les statistiques
