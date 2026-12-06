@@ -14,7 +14,8 @@ Programme : `LaveMainsESP32/LaveMainsESP32.ino`
 | Électropompe **12 V DC** (pompe immergée ou pompe à membrane) | 2 | ~3 à 5 L/min suffit pour un robinet |
 | **MOSFET IRLB8721** + diode **1N5819** (ou 1N4007) + résistances 100 Ω et 10 kΩ | 2 de chaque | commande de chaque pompe — *ou* un **module relais 2 canaux** |
 | Résistances **1 kΩ** et **2 kΩ** | 2 + 2 | ponts diviseurs pour les ECHO (pas besoin avec HC-SR04P) |
-| **Flotteur de niveau** (interrupteur à flotteur) | 1 | coupe les pompes si le réservoir est vide |
+| **Flotteur de niveau** (interrupteur à flotteur) | 2 | n°1 en **bas** du réservoir d'eau propre (niveau bas), n°2 en **haut** du réservoir d'eau sale (niveau plein) |
+| LED **rouge** + LED **jaune** + 2 résistances **220 Ω** | 1 de chaque | voyants « eau propre basse » et « eau sale pleine » |
 | Alimentation **12 V** (≥ 3 A pour 2 pompes) | 1 | |
 | Convertisseur **12 V → 5 V** (ex. LM2596 / mini-buck) | 1 | alimente l'ESP32 (VIN) et les capteurs |
 | Boîtier **étanche**, presse-étoupes, tuyaux, réservoir | | |
@@ -57,10 +58,27 @@ Diode 1N5819 en parallèle sur la pompe : trait (cathode) côté +12 V
 le contact du relais coupe le +12 V de chaque pompe. Dans le programme, mettez
 `POMPE_ACTIVE_HAUT = false` (la plupart des modules relais s'activent au niveau bas).
 
-### Flotteur et voyant
-- Flotteur : un fil sur **GPIO 27**, l'autre sur **GND**.
-- Voyant « réservoir vide » : la **LED bleue de la carte** (GPIO 2) clignote. Pour un voyant visible,
-  ajoutez une LED rouge + 220 Ω entre GPIO 2 et GND.
+### Flotteurs et voyants
+```
+Flotteur EAU PROPRE (en bas du réservoir propre) : un fil -> GPIO 27, l'autre -> GND
+Flotteur EAU SALE   (en haut du réservoir sale)  : un fil -> GPIO 32, l'autre -> GND
+
+GPIO 4  --[220Ω]-- LED ROUGE (+) , (–) -> GND     = eau propre BASSE
+GPIO 23 --[220Ω]-- LED JAUNE (+) , (–) -> GND     = eau sale PLEINE
+```
+(la patte la plus longue de la LED est le +)
+
+| Situation | Pompes | Voyant |
+|---|---|---|
+| Tout va bien | marchent quand on présente les mains (≤ 15 cm) | éteints |
+| Eau propre trop basse | **bloquées** | **rouge allumée** |
+| Réservoir d'eau sale plein | **bloquées** (évite le débordement) | **jaune allumée** |
+
+La LED bleue de la carte (GPIO 2) clignote aussi dès que les pompes sont bloquées.
+Il suffit de remplir / vider le réservoir : tout redémarre seul.
+
+**Placement du flotteur d'eau sale** : fixez-le à environ **5 cm sous le bord** du réservoir,
+pour garder une marge (l'eau d'un lavage en cours continue de couler dans le réservoir).
 
 ## 3. Installer le programme
 1. IDE Arduino → paquet **esp32 by Espressif** (comme pour BORA), carte **ESP32 Dev Module**.
@@ -78,6 +96,8 @@ le contact du relais coupe le +12 V de chaque pompe. Dans le programme, mettez
 | `POMPE_ACTIVE_HAUT` | true | `true` = MOSFET ; `false` = module relais classique |
 | `UTILISER_FLOTTEUR` | true | `false` seulement pour des essais sans flotteur |
 | `FLOTTEUR_FERME_SI_EAU` | true | à inverser si les pompes refusent de démarrer réservoir plein |
+| `UTILISER_FLOTTEUR_SALE` | true | `false` seulement pour des essais sans flotteur d'eau sale |
+| `FLOTTEUR_SALE_FERME_SI_PLEIN` | true | à inverser si la LED jaune s'allume alors que le réservoir sale est vide |
 
 ## 5. Conseils d'installation
 - Placez chaque capteur **au-dessus de la zone des mains**, à côté de la sortie d'eau, orienté vers le bas,
