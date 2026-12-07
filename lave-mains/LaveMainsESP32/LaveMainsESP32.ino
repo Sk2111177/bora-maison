@@ -6,8 +6,8 @@
     - L'enfant met les mains sous le robinet -> le capteur le détecte -> la pompe de CE poste démarre.
     - Il retire les mains -> l'eau s'arrête après 1,5 s.
     - Sécurité : 20 s maximum d'affilée ; pour relancer, retirer les mains puis les remettre.
-    - Sécurité : si le réservoir d'EAU PROPRE est bas (flotteur 1), les pompes s'arrêtent
-      et la LED ROUGE s'allume.
+    - Sécurité : si le réservoir d'EAU PROPRE est vide (flotteur), les pompes s'arrêtent
+      (elles ne tournent jamais à sec) et le BUZZER sonne jusqu'au remplissage.
     - Sécurité : si le réservoir d'EAU SALE est plein (capteur « Water Sensor »), les pompes s'arrêtent
       (sinon il déborderait) et la LED JAUNE s'allume.
 
@@ -15,7 +15,7 @@
     Poste 1 : HC-SR04 TRIG -> GPIO 5    ECHO -> GPIO 18    Pompe 1 -> GPIO 25
     Poste 2 : HC-SR04 TRIG -> GPIO 19   ECHO -> GPIO 21    Pompe 2 -> GPIO 26
     (capteurs alimentés en 3,3 V : pas de pont diviseur ; en 5 V : pont 1k/2k obligatoire sur ECHO)
-    Flotteur eau propre (niveau bas) : GPIO 27 <-> GND    LED rouge "eau propre basse" : GPIO 4
+    Flotteur eau propre (niveau bas) : GPIO 27 <-> GND    Buzzer "eau propre vide" : GPIO 4 (+), GND (-)
     Capteur d'eau "Water Sensor" (réservoir sale) : S -> GPIO 32, + -> GPIO 33, - -> GND
                                                     LED jaune "eau sale pleine"  : GPIO 23
     LED bleue de la carte (GPIO 2) : clignote dès qu'un réservoir bloque les pompes.
@@ -36,8 +36,8 @@ const unsigned long PAUSE_MESURE_MS = 60;    // pause entre deux mesures (capteu
 const bool POMPE_ACTIVE_HAUT = true;
 
 // Flotteur de niveau. Mettez false si vous n'en installez pas (déconseillé : la pompe peut tourner à sec).
-// (par défaut false : pas encore de flotteur dans le réservoir propre -> la LED rouge reste éteinte)
-const bool UTILISER_FLOTTEUR = false;
+// Mettez false seulement pour des essais sans flotteur (sinon, flotteur absent = « vide » = buzzer).
+const bool UTILISER_FLOTTEUR = true;
 // true = le contact du flotteur est FERMÉ quand il y a de l'eau (cas le plus courant)
 const bool FLOTTEUR_FERME_SI_EAU = true;
 
@@ -50,13 +50,18 @@ const bool UTILISER_CAPTEUR_SALE = true;
 const int SEUIL_EAU_SALE = 800;
 // Le réservoir redevient « OK » seulement sous ce seuil-ci (évite de clignoter à la limite).
 const int SEUIL_EAU_SALE_OK = 400;
+// Buzzer ACTIF (il sonne tout seul quand on l'alimente, souvent avec un autocollant) : true.
+// Buzzer PASSIF (il ne fait qu'un petit « clic » sur une pile) : false.
+const bool BUZZER_ACTIF = true;
+const unsigned long BIP_MS   = 300;    // durée d'un bip
+const unsigned long PAUSE_MS = 700;    // silence entre deux bips
 // ================================================================
 
 const uint8_t PIN_FLOTTEUR      = 27;   // eau propre
 const uint8_t PIN_CAPTEUR_SALE  = 32;   // S du capteur d'eau (entrée analogique ADC1)
 const uint8_t PIN_ALIM_CAPTEUR  = 33;   // + du capteur : alimenté seulement pendant la mesure
 const uint8_t PIN_VOYANT        = 2;    // LED bleue de la carte
-const uint8_t PIN_LED_PROPRE    = 4;    // LED rouge : eau propre basse
+const uint8_t PIN_BUZZER        = 4;    // buzzer : eau propre vide
 const uint8_t PIN_LED_SALE      = 23;   // LED jaune : eau sale pleine
 
 struct Poste {
@@ -90,6 +95,20 @@ bool contactFerme(Flotteur& f) {
   if (b != f.brut) { f.brut = b; f.depuis = millis(); }
   if (millis() - f.depuis >= ANTI_REBOND_MS) f.etat = f.brut;
   return f.etat;
+}
+
+/** Bips intermittents tant que l'eau propre manque, silence sinon. */
+bool buzzerEnMarche = false;
+void buzzer(bool on) {
+  if (on == buzzerEnMarche) return;
+  buzzerEnMarche = on;
+  if (BUZZER_ACTIF) digitalWrite(PIN_BUZZER, on ? HIGH : LOW);
+  else if (on) tone(PIN_BUZZER, 2000);
+  else noTone(PIN_BUZZER);
+}
+void sonnerBuzzer(bool alerte) {
+  if (!alerte) { buzzer(false); return; }
+  buzzer(millis() % (BIP_MS + PAUSE_MS) < BIP_MS);
 }
 
 void commanderPompe(Poste& p, bool marche) {
@@ -220,7 +239,8 @@ void setup() {
   analogReadResolution(12);                          // 0..4095
   analogSetPinAttenuation(PIN_CAPTEUR_SALE, ADC_11db); // mesure jusqu'à ~3,3 V
   pinMode(PIN_VOYANT, OUTPUT);
-  pinMode(PIN_LED_PROPRE, OUTPUT);
+  pinMode(PIN_BUZZER, OUTPUT);
+  digitalWrite(PIN_BUZZER, LOW);
   pinMode(PIN_LED_SALE, OUTPUT);
   // Lecture initiale des flotteurs sans attendre l'anti-rebond
   fPropre.brut = fPropre.etat = (digitalRead(PIN_FLOTTEUR) == LOW);
@@ -232,8 +252,8 @@ void loop() {
   bool salePlein  = eauSalePleine();
   bool eauDispo   = !propreBas && !salePlein;   // les pompes ne marchent que si tout va bien
 
-  // Voyants fixes : rouge = eau propre basse, jaune = eau sale pleine
-  digitalWrite(PIN_LED_PROPRE, propreBas ? HIGH : LOW);
+  // Buzzer = eau propre vide ; LED jaune fixe = eau sale pleine
+  sonnerBuzzer(propreBas);
   digitalWrite(PIN_LED_SALE,   salePlein ? HIGH : LOW);
 
   // LED bleue de la carte : clignote si les pompes sont bloquées
@@ -247,7 +267,7 @@ void loop() {
   }
   if (propreBas != propreBasPrecedent) {
     propreBasPrecedent = propreBas;
-    Serial.println(propreBas ? "Eau propre BASSE : pompes bloquees (LED rouge)" : "Eau propre : OK");
+    Serial.println(propreBas ? "Eau propre VIDE : pompes bloquees, buzzer" : "Eau propre : OK");
   }
   if (salePlein != salePleinPrecedent) {
     salePleinPrecedent = salePlein;
