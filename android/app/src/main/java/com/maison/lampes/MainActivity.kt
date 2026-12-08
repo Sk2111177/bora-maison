@@ -123,7 +123,9 @@ class MainActivity : AppCompatActivity() {
     /** La reconnaissance « sur l'appareil » (Android 12+) a échoué : on ne la réessaie plus. */
     private var onDeviceFailed = false
     private var recognizerOnDevice = false
-    private var modelDownloadAsked = false
+    /** Erreurs de langue / de moteur d'affilée (remis à zéro dès qu'une phrase est reconnue). */
+    private var langErrors = 0
+    private var deviceErrors = 0
     private var languageHintShown = false
 
     private fun offlineVoice() = offlinePref || noInternet() || now() < networkFailUntil
@@ -168,7 +170,7 @@ class MainActivity : AppCompatActivity() {
     private val speech = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         // Réseau instable : Google a échoué en ligne -> on relance aussitôt en hors-ligne
         if ((res.resultCode == RecognizerIntent.RESULT_NETWORK_ERROR ||
-                res.resultCode == RecognizerIntent.RESULT_SERVER_ERROR) && now() >= networkFailUntil) {
+                res.resultCode == RecognizerIntent.RESULT_SERVER_ERROR) && !offlineVoice()) {
             networkFailUntil = now() + 10 * 60_000L
             toast("Réseau instable : BORA passe en écoute hors ligne")
             startVoicePopup()
@@ -452,31 +454,42 @@ class MainActivity : AppCompatActivity() {
     private val listener = object : RecognitionListener {
         override fun onResults(results: Bundle?) {
             listening = false
+            langErrors = 0; deviceErrors = 0   // la reconnaissance marche : tout va bien
             val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
             if (list.isNotEmpty()) handleResults(list, requireWakeWord = true)
             restartSoon()
         }
         override fun onError(error: Int) {
+            listening = false
+            // Erreur reçue juste après la fermeture / mise en pause de l'appli : ce n'est pas une
+            // vraie panne (le micro a été coupé exprès), on l'ignore.
+            if (!handsFree || !resumed) return
             var delay = 300L   // silence / rien compris : on relance simplement l'écoute
+            val disconnected = error == SpeechRecognizer.ERROR_CLIENT ||
+                (Build.VERSION.SDK_INT >= 31 && error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED)
             when {
+                // Moteur de reconnaissance « décroché » (souvent au retour dans l'appli) :
+                // on le recrée proprement, sans rien afficher.
+                disconnected -> {
+                    recognizer?.destroy(); recognizer = null
+                    if (recognizerOnDevice && ++deviceErrors >= 3) onDeviceFailed = true
+                    delay = 600L
+                }
                 // Google en ligne a échoué (réseau instable) -> hors-ligne pendant 10 min
                 isNetworkError(error) && !offlineVoice() -> {
                     networkFailUntil = now() + 10 * 60_000L
                     txtHeard.text = "Réseau instable : BORA écoute maintenant sans Internet"
                 }
-                // Le moteur « sur l'appareil » n'a pas le français -> on prend celui de Google (hors ligne)
-                recognizerOnDevice && (isLanguageError(error) || isNetworkError(error) ||
-                    error == SpeechRecognizer.ERROR_CLIENT) -> {
-                    onDeviceFailed = true
-                    if (Build.VERSION.SDK_INT >= 33 && !modelDownloadAsked && !noInternet()) {
-                        modelDownloadAsked = true   // demande à Android de télécharger le français
-                        try { recognizer?.triggerModelDownload(recognizeIntent(popup = false)) } catch (_: Exception) {}
-                    }
+                // Le moteur « sur l'appareil » n'a pas le français -> on prend celui de Google (hors ligne).
+                // Rien n'est demandé à l'utilisateur.
+                recognizerOnDevice && (isLanguageError(error) || isNetworkError(error)) -> {
+                    if (++deviceErrors >= 2) onDeviceFailed = true
+                    delay = 800L
                 }
-                // Même en hors-ligne, pas de français disponible
+                // Hors ligne, le français semble manquer : on ne prévient qu'après 3 échecs d'affilée
+                // (une erreur isolée arrive parfois au réveil du téléphone).
                 isLanguageError(error) || (isNetworkError(error) && offlineVoice()) -> {
-                    showLanguageHint()
-                    delay = 5000L
+                    if (++langErrors >= 3) { showLanguageHint(); delay = 5000L } else delay = 1500L
                 }
                 error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> { recognizer?.cancel(); delay = 2000L }
             }
