@@ -39,6 +39,14 @@ class PlanView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
         RectF(0.531f, 0.640f, 0.950f, 0.952f),   // Chambre
     )
 
+    // Où placer l'étiquette de chaque pièce (sans cacher les noms écrits sur le plan)
+    private val labelAt = arrayOf(
+        floatArrayOf(0.28f, 0.215f),   // Salon
+        floatArrayOf(0.84f, 0.062f),   // Balcon
+        floatArrayOf(0.69f, 0.255f),   // Cuisine
+        floatArrayOf(0.74f, 0.915f),   // Chambre
+    )
+
     private val dst = RectF()
     private val src = Rect(0, 0, plan.width, plan.height)
     private val bmpPaint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -105,8 +113,8 @@ class PlanView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
             text.textSize = 13f * density
             val tw = text.measureText(label) + 16f * density
             val th = 24f * density
-            val cy = if (i == 1) tmp.centerY() else tmp.top + tmp.height() * 0.12f + th / 2
-            val cx = if (i == 1) tmp.right - tw / 2 - 8f * density else tmp.centerX()
+            val cx = dst.left + labelAt[i][0] * dst.width()
+            val cy = dst.top + labelAt[i][1] * dst.height()
             pill.color = if (l > 0) Color.argb(220, 255, 179, 0) else Color.argb(190, 30, 40, 55)
             canvas.drawRoundRect(cx - tw / 2, cy - th / 2, cx + tw / 2, cy + th / 2, th / 2, th / 2, pill)
             text.color = if (l > 0) Color.rgb(40, 25, 0) else Color.rgb(200, 210, 225)
