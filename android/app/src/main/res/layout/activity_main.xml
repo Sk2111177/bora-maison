@@ -121,6 +121,14 @@
             android:text="Mains libres" />
     </LinearLayout>
 
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/switchOffline"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end"
+        android:checked="true"
+        android:text="Voix sans Internet" />
+
     <TextView
         android:id="@+id/txtHeard"
         android:layout_width="match_parent"

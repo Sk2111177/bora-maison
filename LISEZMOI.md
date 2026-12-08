@@ -119,7 +119,13 @@ Vert forêt, Bordeaux) ou **une photo de votre galerie** comme fond. Le choix es
   *Paramètres du téléphone > Google > Paramètres des applis Google > Recherche, Assistant et Voix >
   Voix > Reconnaissance vocale hors connexion > Français*.
   (Selon le téléphone : *Paramètres > Système > Langue > Reconnaissance vocale*.)
-  Sans Internet, l'appli demande alors automatiquement la reconnaissance hors ligne.
+  Interrupteur **« Voix sans Internet »** (activé par défaut) : la voix est reconnue **sur le téléphone**,
+  jamais envoyée sur Internet — idéal quand le réseau est instable. Sur Android 12 et plus, l'appli
+  utilise en priorité le moteur « sur l'appareil » d'Android.
+  Si vous le désactivez, l'appli utilise Internet quand il y en a, et repasse **toute seule** en
+  hors ligne pendant 10 minutes dès que le réseau lâche.
+  Test : mettez le téléphone en **mode avion** et dites « BORA, allume le salon ». Si l'écran affiche
+  « le français n'est pas téléchargé », faites le téléchargement ci-dessus.
 - **La voix de BORA** (réponses parlées) fonctionne déjà hors ligne sur la plupart des téléphones.
   Sinon : *Paramètres > Synthèse vocale > Moteur Google > Installer les données vocales > Français*.
 

@@ -11,6 +11,7 @@ import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -53,6 +54,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnConnect: Button
     private lateinit var btnAlarm: Button
     private lateinit var switchHandsFree: MaterialSwitch
+    private lateinit var switchOffline: MaterialSwitch
     private val rows = mutableListOf<Row>()
     private val ui = Handler(Looper.getMainLooper())
 
@@ -111,6 +113,44 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {}
     }
     private var resumed = false
+
+    // ---------- Voix sans Internet ----------
+    /** Réglage « Voix sans Internet » (activé par défaut : réseau instable). */
+    private var offlinePref = true
+    /** Après une panne réseau de Google, on reste en hors-ligne pendant 10 minutes. */
+    private var networkFailUntil = 0L
+    /** La reconnaissance « sur l'appareil » (Android 12+) a échoué : on ne la réessaie plus. */
+    private var onDeviceFailed = false
+    private var recognizerOnDevice = false
+    private var modelDownloadAsked = false
+    private var languageHintShown = false
+
+    private fun offlineVoice() = offlinePref || noInternet() || now() < networkFailUntil
+
+    private fun isNetworkError(e: Int) = e == SpeechRecognizer.ERROR_NETWORK ||
+        e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT || e == SpeechRecognizer.ERROR_SERVER
+
+    private fun isLanguageError(e: Int) = Build.VERSION.SDK_INT >= 31 &&
+        (e == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || e == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
+
+    private fun recognizeIntent(popup: Boolean) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
+        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+        if (offlineVoice()) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        if (popup) putExtra(RecognizerIntent.EXTRA_PROMPT, "BORA vous écoute…")
+        else putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+    }
+
+    private fun showLanguageHint() {
+        txtHeard.text = "Voix hors ligne : le français n'est pas téléchargé sur ce téléphone.\n" +
+            "Application Google > Paramètres > Voix > Reconnaissance vocale hors connexion > Français"
+        if (!languageHintShown) {
+            languageHintShown = true
+            toast("Téléchargez le français hors connexion (voir le message à l'écran)")
+        }
+    }
+
     /** Après « BORA » tout seul, la phrase suivante est acceptée sans le nom, pendant 8 s. */
     private var awaitingUntil = 0L
 
@@ -125,6 +165,14 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- Bouton micro : fenêtre de reconnaissance Google ----------
     private val speech = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        // Réseau instable : Google a échoué en ligne -> on relance aussitôt en hors-ligne
+        if ((res.resultCode == RecognizerIntent.RESULT_NETWORK_ERROR ||
+                res.resultCode == RecognizerIntent.RESULT_SERVER_ERROR) && now() >= networkFailUntil) {
+            networkFailUntil = now() + 10 * 60_000L
+            toast("Réseau instable : BORA passe en écoute hors ligne")
+            startVoicePopup()
+            return@registerForActivityResult
+        }
         val results = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS) ?: return@registerForActivityResult
         handleResults(results, requireWakeWord = false)
     }
@@ -137,6 +185,7 @@ class MainActivity : AppCompatActivity() {
         btnConnect = findViewById(R.id.btnConnect)
         btnAlarm = findViewById(R.id.btnAlarm)
         switchHandsFree = findViewById(R.id.switchHandsFree)
+        switchOffline = findViewById(R.id.switchOffline)
 
         // Android 15 : l'appli s'affiche sous la barre d'état -> on décale le contenu
         val content = findViewById<View>(R.id.content)
@@ -180,6 +229,16 @@ class MainActivity : AppCompatActivity() {
 
         switchHandsFree.setOnCheckedChangeListener { _, checked ->
             if (checked) withMic { setHandsFree(true) } else setHandsFree(false)
+        }
+
+        offlinePref = getSharedPreferences("config", MODE_PRIVATE).getBoolean("horsligne", true)
+        switchOffline.isChecked = offlinePref
+        switchOffline.setOnCheckedChangeListener { _, checked ->
+            offlinePref = checked
+            getSharedPreferences("config", MODE_PRIVATE).edit().putBoolean("horsligne", checked).apply()
+            toast(if (checked) "Voix sans Internet : la reconnaissance se fait sur le téléphone"
+                  else "Voix avec Internet si disponible (plus précise, mais dépend du réseau)")
+            if (handsFree) { stopListening(); restartSoon() }   // applique le changement tout de suite
         }
 
         tts = TextToSpeech(this) { status ->
@@ -305,13 +364,7 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- Bouton micro ----------
     private fun startVoicePopup() {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-            if (noInternet()) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "BORA vous écoute…")
-        }
+        val intent = recognizeIntent(popup = true)
         try {
             speech.launch(intent)
         } catch (e: ActivityNotFoundException) {
@@ -343,17 +396,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun listenIfNeeded() {
         if (!handsFree || !resumed || speaking || listening) return
-        val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(this).also {
+        // Hors ligne sur Android 12+ : reconnaissance « sur l'appareil » (n'utilise jamais Internet)
+        val wantOnDevice = offlineVoice() && !onDeviceFailed && Build.VERSION.SDK_INT >= 31 &&
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+        if (recognizer != null && recognizerOnDevice != wantOnDevice) {
+            recognizer?.destroy(); recognizer = null
+        }
+        val r = recognizer ?: (if (wantOnDevice && Build.VERSION.SDK_INT >= 31)
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            else SpeechRecognizer.createSpeechRecognizer(this)).also {
             it.setRecognitionListener(listener)
             recognizer = it
+            recognizerOnDevice = wantOnDevice
         }
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-            if (noInternet()) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
-        }
+        val intent = recognizeIntent(popup = false)
         listening = true
         muteBeeps(true)
         r.startListening(intent)
@@ -377,10 +433,29 @@ class MainActivity : AppCompatActivity() {
             restartSoon()
         }
         override fun onError(error: Int) {
-            // Silence / rien compris : on relance simplement l'écoute
-            val delay = if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
-                error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_SERVER) 2000L else 300L
-            if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) recognizer?.cancel()
+            var delay = 300L   // silence / rien compris : on relance simplement l'écoute
+            when {
+                // Google en ligne a échoué (réseau instable) -> hors-ligne pendant 10 min
+                isNetworkError(error) && !offlineVoice() -> {
+                    networkFailUntil = now() + 10 * 60_000L
+                    txtHeard.text = "Réseau instable : BORA écoute maintenant sans Internet"
+                }
+                // Le moteur « sur l'appareil » n'a pas le français -> on prend celui de Google (hors ligne)
+                recognizerOnDevice && (isLanguageError(error) || isNetworkError(error) ||
+                    error == SpeechRecognizer.ERROR_CLIENT) -> {
+                    onDeviceFailed = true
+                    if (Build.VERSION.SDK_INT >= 33 && !modelDownloadAsked && !noInternet()) {
+                        modelDownloadAsked = true   // demande à Android de télécharger le français
+                        try { recognizer?.triggerModelDownload(recognizeIntent(popup = false)) } catch (_: Exception) {}
+                    }
+                }
+                // Même en hors-ligne, pas de français disponible
+                isLanguageError(error) || (isNetworkError(error) && offlineVoice()) -> {
+                    showLanguageHint()
+                    delay = 5000L
+                }
+                error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> { recognizer?.cancel(); delay = 2000L }
+            }
             restartSoon(delay)
         }
         override fun onReadyForSpeech(params: Bundle?) {}
