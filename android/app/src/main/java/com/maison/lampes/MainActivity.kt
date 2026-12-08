@@ -55,6 +55,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnAlarm: Button
     private lateinit var switchHandsFree: MaterialSwitch
     private lateinit var switchOffline: MaterialSwitch
+    private lateinit var plan: PlanView
     private val rows = mutableListOf<Row>()
     private val ui = Handler(Looper.getMainLooper())
 
@@ -197,6 +198,29 @@ class MainActivity : AppCompatActivity() {
         }
 
         val container = findViewById<LinearLayout>(R.id.lampContainer)
+
+        // Plan de la maison : les pièces s'éclairent, toucher une pièce = allumer / éteindre
+        val dp = resources.displayMetrics.density
+        plan = PlanView(this).apply {
+            onRoomTap = { i -> setLevel(i, if (levels[i] > 0) 0 else lastOnLevel[i]) }
+            contentDescription = "Plan de la maison"
+        }
+        val planCard = MaterialCardView(this).apply {
+            radius = 18 * dp
+            cardElevation = 6 * dp
+            strokeWidth = 0
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = (4 * dp).toInt() }
+            addView(plan)
+        }
+        container.addView(planCard)
+        container.addView(TextView(this).apply {
+            text = "Touchez une pièce pour l'allumer ou l'éteindre"
+            textSize = 12f
+            alpha = 0.7f
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, 0, 0, (8 * dp).toInt())
+        })
         names.forEachIndexed { i, name ->
             val v = layoutInflater.inflate(R.layout.item_lamp, container, false)
             v.findViewById<TextView>(R.id.txtName).text = name
@@ -659,6 +683,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setAlarmUi(on: Boolean) {
         alarmOn = on
+        if (::plan.isInitialized) plan.setAlarm(on)
         btnAlarm.text = if (on) "🔕 Arrêter l'alarme" else "🔔 Faire sonner l'alarme"
     }
 
@@ -674,6 +699,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refresh(i: Int) {
+        if (::plan.isInitialized) plan.setLevel(i, levels[i])
         val r = rows.getOrNull(i) ?: return
         r.seek.progress = levels[i]
         r.percent.text = "${levels[i]} %"
