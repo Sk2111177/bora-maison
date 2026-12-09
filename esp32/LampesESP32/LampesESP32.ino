@@ -40,12 +40,17 @@ IPAddress ip(192, 168, 1, 50), passerelle(192, 168, 1, 1), masque(255, 255, 255,
 // Sans box (ou box en panne) : l'ESP32 crée son propre Wi-Fi
 const char* AP_NOM = "BORA-Maison";
 const char* AP_MDP = "bora1234";               // CHANGEZ-LE ! 8 caractères minimum
+// MOSFET « normaux » (RFP50N06, IRFZ44N, IRF540N…) commandés par un petit transistor
+// NPN (2N2222 / BC547) avec résistance de 10 kΩ vers +12 V sur la grille : la commande est
+// INVERSÉE -> mettez true. MOSFET « logic level » branchés directement (IRLB8721, IRLZ44N) : false.
+const bool SORTIES_INVERSEES = false;
 // ============================
 
 const char* NOMS[4] = {"Salon", "Balcon", "Cuisine", "Chambre"};
 //                       Salon Balcon Cuisine Chambre
 const uint8_t PINS[4] = {32,   26,    33,     25};
-const int PWM_FREQ = 5000, PWM_BITS = 10;     // 10 bits -> 0..1023
+// 1 kHz avec le montage à transistor (grille chargée plus lentement), 5 kHz sinon
+const int PWM_FREQ = SORTIES_INVERSEES ? 1000 : 5000, PWM_BITS = 10;     // 10 bits -> 0..1023
 uint8_t cible[4] = {0, 0, 0, 0};
 float actuel[4] = {0, 0, 0, 0};
 
@@ -64,6 +69,7 @@ void pwmInit(uint8_t i) {
 #endif
 }
 void pwmEcrire(uint8_t i, uint32_t duty) {
+  if (SORTIES_INVERSEES) duty = 1023 - duty;
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
   ledcWrite(PINS[i], duty);
 #else
@@ -92,11 +98,13 @@ const unsigned long DUREE_ALARME = 120000;   // arrêt automatique après 2 minu
 bool alarmeSortie = false;
 unsigned long debutAlarme = 0, dernierBip = 0;
 
+void sortieAlarme(bool on) { digitalWrite(PIN_ALARME, (on != SORTIES_INVERSEES) ? HIGH : LOW); }
+
 void reglerAlarme(bool on) {
   alarme = on;
   debutAlarme = dernierBip = millis();
   alarmeSortie = on;
-  digitalWrite(PIN_ALARME, on ? HIGH : LOW);
+  sortieAlarme(on);
   Serial.println(on ? "ALARME !" : "Alarme arretee");
 }
 
@@ -107,7 +115,7 @@ void gererAlarme() {
   if (millis() - dernierBip >= 400) {
     dernierBip = millis();
     alarmeSortie = !alarmeSortie;
-    digitalWrite(PIN_ALARME, alarmeSortie ? HIGH : LOW);
+    sortieAlarme(alarmeSortie);
   }
 }
 
@@ -155,10 +163,11 @@ void connecterWiFi() {
 void setup() {
   Serial.begin(115200);
   pinMode(PIN_ALARME, OUTPUT);
-  digitalWrite(PIN_ALARME, LOW);
+  sortieAlarme(false);
   prefs.begin("lampes", false);
   for (uint8_t i = 0; i < 4; i++) {
     pwmInit(i);
+    pwmEcrire(i, 0);   // lampes éteintes dès le démarrage
     cible[i] = min((int)prefs.getUChar(NOMS[i], 0), 100);   // état avant coupure
   }
   WiFi.setAutoReconnect(true);
