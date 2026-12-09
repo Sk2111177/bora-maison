@@ -35,6 +35,16 @@ le relais coupe le +12 V de la sirène. L'alarme s'arrête seule au bout de 2 mi
 
 ![Schéma MOSFET](esp32/schema_mosfet.png)
 
+**Montage validé (petites lampes 12 V ≤ 3 W) : transistor SS8050 seul**, sans MOSFET :
+```
++12 V ── (+) lampe (–) ── C [SS8050]      (face plate vers vous : E – B – C)
+GPIO ──[1 kΩ]── B ──[10 kΩ]── GND
+E ── GND
+Alimentation ESP32 : +12 V -> IN [L7805 sur radiateur] OUT -> broche 5V/VIN (+ 470 µF), GND commun
+```
+`SORTIES_INVERSEES = false`. ⚠️ Un seul réseau de masse : adaptateur (–), L7805 (milieu), GND ESP32,
+émetteurs, résistances 10 kΩ. Vérifiez au multimètre que chaque point « GND » de la plaque est bien relié aux autres.
+
 MOSFET **non « logic level »** (RFP50N06, IRFZ44N, IRF540N) : ajoutez un transistor 2N2222 et mettez
 `SORTIES_INVERSEES = true` dans le programme :
 
