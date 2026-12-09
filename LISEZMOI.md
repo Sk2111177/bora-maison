@@ -16,16 +16,17 @@
 
 ```
 Lampes (sorties PWM de l'ESP32)
- GPIO25 -> Salon   GPIO26 -> Balcon   GPIO27 -> Cuisine   GPIO14 -> Chambre
+ GPIO32 -> Salon   GPIO26 -> Balcon   GPIO33 -> Cuisine   GPIO25 -> Chambre
  GPIO13 -> Alarme
 ```
 
-**Alarme (buzzer)** :
+**Alarme (buzzer)**, avec un MOSFET comme pour les lampes :
 ```
-GPIO13 --[1kΩ]-- Base 2N2222
-Émetteur -> GND
-Collecteur -> (–) du buzzer ; (+) du buzzer -> 5V (VIN)
+GPIO13 --[100Ω]-- Grille (G) du MOSFET, [10kΩ] de G vers GND
+Source (S) -> GND
+Drain  (D) -> (–) du buzzer ; (+) du buzzer -> 5V (VIN)
 ```
+(ou avec un transistor 2N2222 : GPIO13 --[1kΩ]-- Base, Émetteur -> GND, Collecteur -> (–) du buzzer)
 Pour une vraie **sirène 12 V** : GPIO13 -> entrée IN d'un module relais (compatible 3,3 V) ;
 le relais coupe le +12 V de la sirène. L'alarme s'arrête seule au bout de 2 minutes
 (modifiable : `DUREE_ALARME` dans le programme).

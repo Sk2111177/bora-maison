@@ -14,9 +14,9 @@
   "BORA-Maison" (mot de passe bora1234) -> l'appli utilise alors l'adresse 192.168.4.1.
   Pour revenir sur la box quand elle remarche : redémarrez l'ESP32 (bouton EN).
 
-  Câblage : GPIO25 -> Salon, GPIO26 -> Balcon, GPIO27 -> Cuisine, GPIO14 -> Chambre
+  Câblage : GPIO32 -> Salon, GPIO26 -> Balcon, GPIO33 -> Cuisine, GPIO25 -> Chambre
             (chaque sortie commande un MOSFET "logic level 3,3 V", ex. IRLB8721)
-            GPIO13 -> alarme (buzzer actif via transistor, ou module relais -> sirène 12 V)
+            GPIO13 -> alarme (buzzer via un MOSFET comme les lampes, ou module relais -> sirène 12 V)
 
   Carte dans l'IDE Arduino : "ESP32 Dev Module" (paquet esp32 by Espressif).
 */
@@ -43,7 +43,8 @@ const char* AP_MDP = "bora1234";               // CHANGEZ-LE ! 8 caractères min
 // ============================
 
 const char* NOMS[4] = {"Salon", "Balcon", "Cuisine", "Chambre"};
-const uint8_t PINS[4] = {25, 26, 27, 14};
+//                       Salon Balcon Cuisine Chambre
+const uint8_t PINS[4] = {32,   26,    33,     25};
 const int PWM_FREQ = 5000, PWM_BITS = 10;     // 10 bits -> 0..1023
 uint8_t cible[4] = {0, 0, 0, 0};
 float actuel[4] = {0, 0, 0, 0};
