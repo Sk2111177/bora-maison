@@ -35,6 +35,11 @@ le relais coupe le +12 V de la sirène. L'alarme s'arrête seule au bout de 2 mi
 
 ![Schéma MOSFET](esp32/schema_mosfet.png)
 
+MOSFET **non « logic level »** (RFP50N06, IRFZ44N, IRF540N) : ajoutez un transistor 2N2222 et mettez
+`SORTIES_INVERSEES = true` dans le programme :
+
+![Schéma MOSFET + transistor](esp32/schema_mosfet_transistor.png)
+
 ```
 ESP32 GPIO --[100Ω]-- Grille (G) du MOSFET
                        |
