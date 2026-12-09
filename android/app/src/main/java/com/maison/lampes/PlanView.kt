@@ -61,11 +61,11 @@ class PlanView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = nu
     private val alarmPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val tmp = RectF()
 
-    fun setLevel(i: Int, level: Int) {
+    fun showLevel(i: Int, level: Int) {
         if (i in 0..3 && levels[i] != level) { levels[i] = level; invalidate() }
     }
 
-    fun setAlarm(on: Boolean) {
+    fun showAlarm(on: Boolean) {
         if (alarm != on) { alarm = on; invalidate() }
     }
 

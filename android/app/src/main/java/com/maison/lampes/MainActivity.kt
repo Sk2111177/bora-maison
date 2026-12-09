@@ -59,7 +59,7 @@ class MainActivity : AppCompatActivity() {
     private val rows = mutableListOf<Row>()
     private val ui = Handler(Looper.getMainLooper())
 
-    private class Row(val indicator: View, val seek: SeekBar, val percent: TextView)
+    private class Row(val indicator: View, val seek: SeekBar, val percent: TextView, val on: Button, val off: Button)
 
     private val esp by lazy { EspLink(
         applicationContext,
@@ -204,7 +204,7 @@ class MainActivity : AppCompatActivity() {
         // Plan de la maison : les pièces s'éclairent, toucher une pièce = allumer / éteindre
         val dp = resources.displayMetrics.density
         plan = PlanView(this).apply {
-            onRoomTap = { i -> setLevel(i, if (levels[i] > 0) 0 else lastOnLevel[i]) }
+            onRoomTap = { i -> toggleLamp(i) }
             contentDescription = "Plan de la maison"
         }
         val planCard = MaterialCardView(this).apply {
@@ -226,7 +226,8 @@ class MainActivity : AppCompatActivity() {
         names.forEachIndexed { i, name ->
             val v = layoutInflater.inflate(R.layout.item_lamp, container, false)
             v.findViewById<TextView>(R.id.txtName).text = name
-            val row = Row(v.findViewById(R.id.indicator), v.findViewById(R.id.seekBrightness), v.findViewById(R.id.txtPercent))
+            val row = Row(v.findViewById(R.id.indicator), v.findViewById(R.id.seekBrightness), v.findViewById(R.id.txtPercent),
+                v.findViewById(R.id.btnOn), v.findViewById(R.id.btnOff))
             v.findViewById<Button>(R.id.btnOn).setOnClickListener { setLevel(i, lastOnLevel[i]) }
             v.findViewById<Button>(R.id.btnOff).setOnClickListener { setLevel(i, 0) }
             row.seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -686,6 +687,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Toucher une pièce sur le plan : allume si elle est éteinte, éteint si elle est allumée. */
+    private fun toggleLamp(i: Int) = setLevel(i, if (levels[i] > 0) 0 else lastOnLevel[i])
+
     private fun setLevel(i: Int, level: Int) {
         val l = level.coerceIn(0, 100)
         esp.setLevel(i + 1, l)
@@ -696,7 +700,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setAlarmUi(on: Boolean) {
         alarmOn = on
-        if (::plan.isInitialized) plan.setAlarm(on)
+        if (::plan.isInitialized) plan.showAlarm(on)
         btnAlarm.text = if (on) "🔕 Arrêter l'alarme" else "🔔 Faire sonner l'alarme"
     }
 
@@ -712,15 +716,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refresh(i: Int) {
-        if (::plan.isInitialized) plan.setLevel(i, levels[i])
+        if (::plan.isInitialized) plan.showLevel(i, levels[i])
         val r = rows.getOrNull(i) ?: return
         r.seek.progress = levels[i]
         r.percent.text = "${levels[i]} %"
         val l = levels[i]
+        // Le bouton qui correspond à l'état actuel est mis en valeur
+        val isOn = l > 0
+        styleButton(r.on, active = isOn, activeColor = Color.parseColor("#FFB300"), activeText = Color.parseColor("#2B1A00"))
+        styleButton(r.off, active = !isOn, activeColor = Color.parseColor("#546E7A"), activeText = Color.WHITE)
         r.indicator.setBackgroundColor(
             if (l == 0) Color.parseColor("#9E9E9E")
             else Color.rgb(255, 160 + l * 95 / 200, (l * 1.2).toInt().coerceAtMost(120))
         )
+    }
+
+    private fun styleButton(b: Button, active: Boolean, activeColor: Int, activeText: Int) {
+        b.backgroundTintList = android.content.res.ColorStateList.valueOf(
+            if (active) activeColor else Color.argb(40, 255, 255, 255))
+        b.setTextColor(if (active) activeText else Color.argb(170, 220, 230, 240))
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
