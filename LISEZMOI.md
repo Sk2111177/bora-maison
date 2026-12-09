@@ -32,6 +32,9 @@ le relais coupe le +12 V de la sirène. L'alarme s'arrête seule au bout de 2 mi
 (modifiable : `DUREE_ALARME` dans le programme).
 
 **Option A (LED 12 V)**, pour chaque lampe :
+
+![Schéma MOSFET](esp32/schema_mosfet.png)
+
 ```
 ESP32 GPIO --[100Ω]-- Grille (G) du MOSFET
                        |
