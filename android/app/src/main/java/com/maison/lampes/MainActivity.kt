@@ -563,8 +563,7 @@ class MainActivity : AppCompatActivity() {
 
         if (cmd == null) {
             txtHeard.text = "« $first » — je n'ai pas compris"
-            say(if (asking) "Je n'ai pas compris la pièce. Dites par exemple : le salon, ou tout."
-                else "Désolé, je n'ai pas compris. Dites par exemple : allume le salon.")
+            say(BoraChat.notUnderstood(asking))
             if (asking) { askUntil = now() + 20000; relaunchPopup = !requireWakeWord }
             return
         }

@@ -112,6 +112,9 @@ object VoiceParser {
         val t = prepare(raw)
         if (t.isBlank()) return null
 
+        // ---- Demandes dangereuses, vraies alertes, appareils non gérés, insultes ----
+        BoraChat.guard(t)?.let { return it }
+
         // ---- Alarme ----
         if (has(t, "alarme", "sirene", "alerte")) {
             val stop = has(t, "arret", "stop", "coupe", "eteins", "eteint", "eteindre", "desactiv",
@@ -172,25 +175,7 @@ object VoiceParser {
             return VoiceCommand.Toggle(lamps, followUp)
         }
 
-        // ---- Petite conversation ----
-        return when {
-            has(t, "merci") -> VoiceCommand.Chat("Avec plaisir !")
-            has(t, "quelle heure", "l heure") -> {
-                val c = Calendar.getInstance()
-                val m = c.get(Calendar.MINUTE)
-                VoiceCommand.Chat("Il est ${c.get(Calendar.HOUR_OF_DAY)} heures" + if (m > 0) " $m." else ".")
-            }
-            has(t, "comment ca va", " ca va ", "tu vas bien", "comment vas tu", "comment allez vous") ->
-                VoiceCommand.Chat("Très bien, merci ! Que puis-je faire pour vous ?")
-            has(t, "qui es tu", "comment tu t appelles", "ton nom", "tu es qui", "presente toi") ->
-                VoiceCommand.Chat("Je m'appelle BORA. Je m'occupe des lampes et de l'alarme de la maison.")
-            has(t, "que sais tu faire", "qu est ce que tu sais faire", "aide", "tu peux faire quoi", "que peux tu faire") ->
-                VoiceCommand.Chat("Je peux allumer, éteindre ou baisser la lumière du salon, du balcon, " +
-                    "de la cuisine et de la chambre, faire sonner l'alarme, et vous dire ce qui est allumé.")
-            has(t, "bonjour", "salut", "bonsoir", "coucou", "hello") ->
-                VoiceCommand.Chat("Bonjour ! Que puis-je faire pour vous ?")
-            has(t, "tu es la", "tu m entends", "tu m ecoutes") -> VoiceCommand.Chat("Oui, je vous écoute.")
-            else -> null
-        }
+        // ---- Petite conversation (voir BoraChat) ----
+        return BoraChat.talk(t)
     }
 }
