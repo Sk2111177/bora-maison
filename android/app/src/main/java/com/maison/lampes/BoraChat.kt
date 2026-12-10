@@ -99,9 +99,12 @@ object BoraChat {
                 "Ça va bien. Que puis-je faire pour vous ?"))
 
         has(t, "qui es tu", "comment tu t appelles", "ton nom", "tu es qui", "presente toi", "tu t appelles comment") ->
-            chat("Je m'appelle BORA, l'assistante de la maison. Je m'occupe des lampes et de l'alarme, même sans Internet.")
-        has(t, "qui t a cree", "qui t a fait", "qui t a fabrique", "qui t a programme", "ton createur", "ton papa") ->
-            chat("J'ai été conçue ici, à Goma, pour rendre les maisons plus intelligentes.")
+            chat("Je suis BORA, une application créée au sein du Complexe Scolaire ELIMU BORA pour interagir " +
+                "directement avec une installation électrique. Je m'occupe des lampes et de l'alarme, même sans Internet.")
+        has(t, "qui t a cree", "qui t a fait", "qui t a fabrique", "qui t a programme", "qui t a developpe",
+                "ton createur", "ton papa", "d ou viens tu", "tu viens d ou", "elimu") ->
+            chat("J'ai été créée au sein du Complexe Scolaire ELIMU BORA, à Goma, pour interagir directement " +
+                "avec une installation électrique.")
         has(t, "tu es un robot", "tu es humain", "tu es une personne", "tu es vivant", "tu es reel") ->
             chat("Je suis une assistante électronique. Pas de cœur, mais beaucoup de lumière !")
         has(t, "quel age", "ton age") -> chat("Je suis toute jeune ! Mais j'apprends vite.")
