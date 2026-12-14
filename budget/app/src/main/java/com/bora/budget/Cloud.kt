@@ -14,14 +14,16 @@ import java.util.concurrent.Executors
  * Tant qu'ils sont vides, l'appli garde l'ancien compte enregistré sur le téléphone.
  */
 object CloudConfig {
-    const val API_KEY = ""
-    const val PROJECT_ID = ""
+    const val API_KEY = "AIzaSyClYpEQZYm_2nZrr92KMlVHJnyxsyrWRvA"
+    const val PROJECT_ID = "heaven-sarl"
+    /** Passer à true une fois Authentication (e-mail) et Firestore (avec les règles) activés dans Firebase. */
+    const val READY = false
 }
 
 class CloudError(val code: String) : Exception(code)
 
 object Cloud {
-    val enabled: Boolean get() = CloudConfig.API_KEY.isNotEmpty() && CloudConfig.PROJECT_ID.isNotEmpty()
+    val enabled: Boolean get() = CloudConfig.READY && CloudConfig.API_KEY.isNotEmpty() && CloudConfig.PROJECT_ID.isNotEmpty()
 
     // ---------- Session (on reste connecté, même hors ligne)
     val signedIn: Boolean get() = enabled && uid.isNotEmpty()
