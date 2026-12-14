@@ -413,7 +413,7 @@ describe('RLS — Phase 4 : comptabilité', () => {
           const r = (await c.query(`SELECT count(*)::int AS n, count(*) FILTER (WHERE tenant_id <> $1)::int AS other FROM ${t}`, [ids[`t${s}`]])).rows[0];
           assert.equal(r.other, 0, `${t} : aucune ligne d'une autre école`);
         }
-        assert.equal((await c.query(`SELECT count(*)::int AS n FROM ledger_accounts`)).rows[0].n, 34);
+        assert.equal((await c.query(`SELECT count(*)::int AS n FROM ledger_accounts`)).rows[0].n, 39);
       });
     }
     await asApp({ scope: 'public' }, async (c) => {
@@ -486,6 +486,134 @@ describe('RLS — Phase 4 : comptabilité', () => {
       await assert.rejects(c.query(`SELECT acc_create_entry($1, '2025-10-02', 'OD', 'Tardive', 'manual', NULL, NULL, NULL, $2, $3::jsonb)`,
         [ids.ta, ids.ua, JSON.stringify([{ account_id: p4.expa, debit: 1, currency: 'USD', debit_base: 1 }, { account_id: p4.casha, credit: 1, currency: 'USD', credit_base: 1 }])]),
       (e: any) => e.hint === 'PERIOD_LOCKED');
+    });
+  });
+});
+
+describe('RLS — Phase 5 : personnel et paie', () => {
+  const p5: Record<string, string> = {};
+
+  before(async () => {
+    const c = ownerClient();
+    await c.connect();
+    try {
+      for (const s of ['a', 'b']) {
+        const t = ids[`t${s}`];
+        p5[`e${s}`] = (await c.query(
+          `INSERT INTO employees(tenant_id, employee_no, last_name, gender, job_title, department, contract_type, hire_date, pay_currency)
+           VALUES ($1, 'EMP0001', 'Agent ${s}', 'F', 'Enseignante', 'teaching', 'cdi', '2024-09-01', 'USD') RETURNING id`, [t])).rows[0].id;
+        p5[`c${s}`] = (await c.query(
+          `INSERT INTO employee_pay_components(tenant_id, employee_id, code, label, kind, amount, currency, effective_from)
+           VALUES ($1, $2, 'BASE', 'Base', 'earning', 400, 'USD', '2024-09-01') RETURNING id`, [t, p5[`e${s}`]])).rows[0].id;
+        p5[`r${s}`] = (await c.query(
+          `INSERT INTO payroll_runs(tenant_id, period, label, created_by) VALUES ($1, '2025-01-01', 'Paie janvier', $2) RETURNING id`,
+          [t, ids[`u${s}`]])).rows[0].id;
+        p5[`s${s}`] = (await c.query(
+          `INSERT INTO payslips(tenant_id, run_id, employee_id, currency, worked_days, period_days, gross, contributable, deductions, net, employer_cost, snapshot)
+           VALUES ($1, $2, $3, 'USD', 31, 31, 400, 400, 0, 400, 0, '{}') RETURNING id`, [t, p5[`r${s}`], p5[`e${s}`]])).rows[0].id;
+        p5[`sal${s}`] = (await c.query(`SELECT id FROM ledger_accounts WHERE tenant_id = $1 AND code = '6611'`, [t])).rows[0].id;
+        await c.query(
+          `INSERT INTO payslip_lines(tenant_id, payslip_id, line_no, kind, source, code, label, amount, account_id)
+           VALUES ($1, $2, 1, 'earning', 'component', 'BASE', 'Base', 400, $3)`, [t, p5[`s${s}`], p5[`sal${s}`]]);
+      }
+    } finally {
+      await c.end();
+    }
+  });
+
+  const TABLES = ['employees', 'employee_pay_components', 'payroll_rules', 'salary_advances', 'payroll_runs', 'payslips', 'payslip_lines',
+    'payroll_adjustments', 'payroll_payments', 'payroll_payment_items'];
+
+  test('chaque école ne voit que son personnel et ses paies', async () => {
+    for (const s of ['a', 'b']) {
+      await asApp({ tenant: ids[`t${s}`], user: ids[`u${s}`] }, async (c) => {
+        for (const t of TABLES) {
+          const r = (await c.query(`SELECT count(*) FILTER (WHERE tenant_id <> $1)::int AS other FROM ${t}`, [ids[`t${s}`]])).rows[0];
+          assert.equal(r.other, 0, `${t} : aucune ligne d'une autre école`);
+        }
+        assert.equal((await c.query(`SELECT count(*)::int AS n FROM employees`)).rows[0].n, 1);
+      });
+    }
+    await asApp({ scope: 'public' }, async (c) => {
+      for (const t of TABLES) assert.equal((await c.query(`SELECT count(*)::int AS n FROM ${t}`)).rows[0].n, 0, `${t} sans contexte`);
+    });
+  });
+
+  test("impossible d'écrire chez une autre école ou de viser ses salariés", async () => {
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('42501', c.query(
+        `INSERT INTO employees(tenant_id, employee_no, last_name, gender, job_title, department, contract_type, hire_date, pay_currency)
+         VALUES ($1, 'EMP0099', 'Intrus', 'M', 'Gardien', 'support', 'cdi', '2024-09-01', 'USD')`, [ids.tb]));
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('23503', c.query(
+        `INSERT INTO employee_pay_components(tenant_id, employee_id, code, label, kind, amount, currency, effective_from)
+         VALUES ($1, $2, 'PRIME', 'Prime', 'earning', 1, 'USD', '2024-09-01')`, [ids.ta, p5.eb]));
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      assert.equal((await c.query(`UPDATE employees SET job_title = 'x' WHERE id = $1`, [p5.eb])).rowCount, 0);
+    });
+  });
+
+  test('éléments de salaire : jamais modifiés, jamais chevauchants, dans la devise de paie', async () => {
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('42501', c.query(`UPDATE employee_pay_components SET amount = 9999 WHERE id = $1`, [p5.ca]));
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('23P01', c.query(
+        `INSERT INTO employee_pay_components(tenant_id, employee_id, code, label, kind, amount, currency, effective_from)
+         VALUES ($1, $2, 'BASE', 'Base bis', 'earning', 500, 'USD', '2025-01-01')`, [ids.ta, p5.ea]));
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await assert.rejects(c.query(
+        `INSERT INTO employee_pay_components(tenant_id, employee_id, code, label, kind, amount, currency, effective_from)
+         VALUES ($1, $2, 'PRIME', 'Prime', 'earning', 1000, 'CDF', '2024-09-01')`, [ids.ta, p5.ea]), (e: any) => e.hint === 'CURRENCY_MISMATCH');
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await assert.rejects(c.query(`UPDATE employees SET pay_currency = 'CDF' WHERE id = $1`, [p5.ea]), (e: any) => e.hint === 'PAY_CURRENCY_LOCKED');
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('23514', c.query(`UPDATE employees SET status = 'left' WHERE id = $1`, [p5.ea]));
+    });
+  });
+
+  test('paie : validée par une autre personne, avec son écriture ; bulletins figés ensuite', async () => {
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('23514', c.query(
+        `UPDATE payroll_runs SET status = 'validated', validated_by = created_by, validated_at = now(), entry_date = '2025-01-31' WHERE id = $1`, [p5.ra]));
+    });
+    const other = await (async () => {
+      const c = ownerClient();
+      await c.connect();
+      try {
+        return (await c.query(`INSERT INTO users(email, full_name, password_hash) VALUES ('valid-a@test.local', 'Validateur', 'x') RETURNING id`)).rows[0].id;
+      } finally {
+        await c.end();
+      }
+    })();
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await c.query(`UPDATE payroll_runs SET status = 'validated', validated_by = $2, validated_at = now(), entry_date = '2025-01-31' WHERE id = $1`, [p5.ra, other]);
+      await assert.rejects(c.query('SET CONSTRAINTS ALL IMMEDIATE'), (e: any) => e.hint === 'NOT_POSTED');
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await c.query(`UPDATE payslips SET gross = 500, net = 500 WHERE id = $1`, [p5.sa]);
+      await c.query(`UPDATE payroll_runs SET status = 'validated', validated_by = $2, validated_at = now(), entry_date = '2025-01-31' WHERE id = $1`, [p5.ra, other]);
+      await assert.rejects(c.query('SET CONSTRAINTS ALL IMMEDIATE'), (e: any) => e.hint === 'PAYSLIP_INCONSISTENT');
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      // Une paie validée (avec écriture) n'accepte plus de modification de bulletin.
+      await c.query(`SELECT acc_create_entry($1, '2025-01-31', 'PA', 'Paie janvier', 'payroll', $2, NULL, NULL, $3, $4::jsonb)`,
+        [ids.ta, p5.ra, ids.ua, JSON.stringify([{ account_id: p5.sala, debit: 400, currency: 'USD', debit_base: 400 },
+          { account_id: (await c.query(`SELECT id FROM ledger_accounts WHERE code = '421'`)).rows[0].id, credit: 400, currency: 'USD', credit_base: 400 }])]);
+      await c.query(`UPDATE payroll_runs SET status = 'validated', validated_by = $2, validated_at = now(), entry_date = '2025-01-31' WHERE id = $1`, [p5.ra, other]);
+      await c.query('SET CONSTRAINTS ALL IMMEDIATE');
+      await expectPgError('42501', c.query(`UPDATE payslips SET net = net WHERE id = $1`, [p5.sa]));
+    });
+  });
+
+  test('une seule paie active par mois', async () => {
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('23505', c.query(`INSERT INTO payroll_runs(tenant_id, period, label, created_by) VALUES ($1, '2025-01-01', 'Doublon', $2)`, [ids.ta, ids.ua]));
     });
   });
 });

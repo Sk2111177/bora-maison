@@ -12,15 +12,18 @@ export const TREASURY_KINDS: Record<TreasuryKind, string> = { cash: 'Caisse', ba
 export const ACCOUNT_KINDS: Record<string, string> = {
   asset: 'Actif', liability: 'Passif', equity: 'Capitaux', income: 'Produit', expense: 'Charge',
 };
-export const JOURNALS: Record<string, string> = { CA: 'Caisse', BQ: 'Banque', MM: 'Mobile money', VI: 'Virements', OD: 'Opérations diverses' };
+export const JOURNALS: Record<string, string> = { CA: 'Caisse', BQ: 'Banque', MM: 'Mobile money', VI: 'Virements', OD: 'Opérations diverses', PA: 'Paie' };
 export const SOURCES: Record<string, string> = {
   payment: 'Encaissement', payment_cancel: 'Annulation encaissement', expense: 'Dépense', expense_cancel: 'Annulation dépense',
   transfer: 'Virement', transfer_cancel: 'Annulation virement', cash_count: 'Arrêté de caisse', manual: 'Écriture manuelle',
-  manual_reversal: 'Contre-passation',
+  manual_reversal: 'Contre-passation', payroll: 'Paie', payroll_cancel: 'Annulation paie', payroll_payment: 'Versement salaires',
+  payroll_payment_cancel: 'Annulation versement salaires', advance: 'Avance sur salaire', advance_cancel: 'Annulation avance',
 };
 export const SYSTEM_ROLES: Record<string, string> = {
   fees_income: 'Produits scolaires (par défaut)', fx_gain: 'Gains de change', fx_loss: 'Pertes de change',
   cash_over: 'Excédents de caisse', cash_short: 'Manquants de caisse',
+  salaries: 'Salaires bruts', social_charges: 'Charges sociales patronales', payroll_payable: 'Salaires nets dus',
+  staff_advances: 'Avances au personnel', payroll_deductions: 'Retenues sur salaires', payroll_tax: 'Impôt retenu (IPR)',
 };
 export const EXPENSE_STATUS: Record<string, string> = { pending: 'En attente', validated: 'Validée', rejected: 'Rejetée', cancelled: 'Annulée' };
 export const expenseTone = (s: string) => (s === 'validated' ? 'green' : s === 'pending' ? 'amber' : s === 'cancelled' ? 'red' : 'slate') as 'green';

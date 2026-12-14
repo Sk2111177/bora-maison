@@ -332,6 +332,57 @@ obtenu : l'écart avec le taux du jour est un gain ou une perte de change.
 | Valider ou rejeter (jamais sa propre demande) | `school.expenses.validate` | propriétaire, directeur, comptable |
 | Annuler une dépense validée | `school.expenses.cancel` | propriétaire, directeur, comptable |
 
+## Schéma de la base (Phase 5 — personnel et paie, migration `0007_hr_payroll.sql`)
+
+| Table | Rôle | Règles garanties par la base |
+|---|---|---|
+| `employees` | Registre du personnel (matricule `EMPnnnn`, fonction, service, contrat, devise de paie, mode de paiement, compte utilisateur lié facultatif) | jamais supprimée ; `status = 'left'` ⇔ date de sortie + motif ; matricule immuable ; devise de paie figée dès qu'un élément de salaire existe (`PAY_CURRENCY_LOCKED`) ; un compte utilisateur lié à une seule fiche |
+| `employee_pay_components` | Éléments récurrents datés (salaire de base, indemnités, IPR fixe, retenues) | jamais modifiés : seule la date de fin peut être posée, une fois ; pas de chevauchement pour un même code (`EXCLUDE` gist sur `daterange`) ; devise = devise de paie |
+| `payroll_rules` | Cotisations en % de la base soumise (part salariale ou patronale) et leur compte de dette | code unique par école ; taux 0–100 % ; compte de dette de l'école |
+| `salary_advances` | Avances versées (montant, mensualité, caisse, taux du jour figé) | immuables sauf annulation motivée, une fois ; `clientRef` |
+| `payroll_runs` | Une paie par mois (brouillon → validée / annulée) | une seule paie non annulée par mois ; `validated_by <> created_by` ; une paie validée est figée et ne peut qu'être annulée ; à la validation de la transaction : bulletins cohérents avec leurs lignes (`PAYSLIP_INCONSISTENT`) et écriture `payroll` présente (`NOT_POSTED`) ; annulation d'une paie validée ⇒ contre-passation présente |
+| `payslips`, `payslip_lines` | Bulletins (copie de la fiche, jours rémunérés, brut, base soumise, retenues, net, charges patronales) et leurs lignes (gain, retenue, charge patronale ; base et taux appliqués ; compte ; avance retenue) | `net = brut − retenues ≥ 0` ; modifiables **uniquement** tant que la paie est en brouillon (déclencheur) |
+| `payroll_adjustments` | Primes et retenues ponctuelles du mois | brouillon seulement |
+| `payroll_payments`, `payroll_payment_items` | Versements des nets par lot depuis une caisse | lignes en ajout seul ; annulation motivée, une fois |
+
+Nouveaux comptes (ajoutés au plan de chaque école) : 4211 Personnel, avances
+et acomptes ; 4231 Retenues diverses ; 431 CNSS ; 433 Autres organismes
+sociaux ; 6641 Charges sociales patronales. Rôles système : `salaries` (6611),
+`social_charges` (6641), `payroll_payable` (421), `staff_advances` (4211),
+`payroll_deductions` (4231), `payroll_tax` (447). Nouveau journal `PA` (paie).
+
+Écritures :
+
+| Opération | Débit | Crédit | Taux |
+|---|---|---|---|
+| Avance | 4211 | caisse | du jour de l'avance (figé sur l'avance) |
+| Validation de la paie (datée du jour de validation) | 6611 brut, 6641 charges patronales | 421 net, compte de chaque cotisation (431, 433…), 447 IPR, 4231 retenues, 4211 avances retenues | du jour ; avances au taux de leur octroi, écart en 676/776 |
+| Versement des nets | 421 (au taux de la paie) | caisse (au taux du jour) | écart de change en 676/776 |
+| Annulation (paie, versement, avance) | contre-passation datée du jour, motif obligatoire | | |
+
+Le calcul d'un bulletin est une fonction pure (`apps/api/src/hr/payroll-calc.ts`,
+centimes BigInt) : prorata calendaire des jours de présence pour les gains
+récurrents, primes / absences, cotisations sur la base soumise, retenues
+fixes, puis avances (mensualité limitée au reste dû et au net disponible).
+La validation **recalcule** tous les bulletins et refuse
+(`RECOMPUTE_REQUIRED`) s'ils ne correspondent plus aux données (salaire,
+taux ou avance modifiés après le calcul).
+
+| Permission | Usage | Rôles par défaut |
+|---|---|---|
+| `school.hr.read` | Registre du personnel (sans salaires) | propriétaire, directeur, responsable RH, comptable, secrétaire |
+| `school.hr.create` / `.update` / `.export` | Fiches, suspensions, départs, export | propriétaire, directeur, responsable RH |
+| `school.payroll.read` | Salaires, paies, bulletins, avances | propriétaire, directeur, responsable RH, comptable |
+| `school.payroll.prepare` | Éléments de salaire, préparation, primes et retenues | propriétaire, directeur, responsable RH |
+| `school.payroll.validate` | Valider une paie (jamais la sienne), régler les cotisations | propriétaire, directeur, comptable |
+| `school.payroll.pay` | Verser les nets, accorder une avance | propriétaire, directeur, comptable |
+| `school.payroll.cancel` | Annuler paie, versement, avance | propriétaire, directeur, comptable |
+| `school.payroll.export` | Journal de paie, état des cotisations | propriétaire, directeur, responsable RH, comptable |
+
+Le caissier n'a aucun accès au personnel ni à la paie. Personne ne peut fixer
+sa propre rémunération, s'accorder une avance ou s'ajouter une prime
+(`SELF_EDIT_FORBIDDEN`, via le compte utilisateur lié à la fiche).
+
 ## Règles pour les phases suivantes
 
 Toute nouvelle table propre à une école doit :

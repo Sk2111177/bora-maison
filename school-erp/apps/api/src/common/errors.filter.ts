@@ -46,6 +46,8 @@ const HINTS: Record<string, { status: number; code: string; message: string }> =
   UNBALANCED: { status: 400, code: 'UNBALANCED', message: "L'écriture n'est pas équilibrée (débit ≠ crédit)" },
   CURRENCY_MISMATCH: { status: 400, code: 'CURRENCY_MISMATCH', message: "La devise ne correspond pas à celle de la caisse" },
   BASE_CURRENCY_LOCKED: { status: 409, code: 'BASE_CURRENCY_LOCKED', message: 'La devise de référence ne peut plus changer : des paiements ou écritures existent déjà.' },
+  PAY_CURRENCY_LOCKED: { status: 409, code: 'PAY_CURRENCY_LOCKED', message: 'La devise de paie ne peut plus changer : des éléments de salaire existent déjà.' },
+  PAYSLIP_INCONSISTENT: { status: 409, code: 'PAYSLIP_INCONSISTENT', message: 'Bulletins incohérents : recalculez la paie avant de la valider.' },
   NOT_POSTED: { status: 500, code: 'NOT_POSTED', message: "Opération refusée : l'écriture comptable correspondante manque" },
 };
 

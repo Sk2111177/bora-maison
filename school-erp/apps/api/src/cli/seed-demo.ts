@@ -9,6 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { encryptSecret, hashPassword } from '../common/crypto.js';
 import { SUGGESTED_FEE_TYPES } from '../finance/fees.service.js';
 import { convert, fromCents, toCents, toMicro, type Currency } from '../finance/money.js';
+import { seedPayroll, type PayrollSeedOptions } from './seed-payroll.js';
 
 export const DEMO_PASSWORD = 'Demo!2026-erp';
 export const DEMO_PLATFORM_TOTP_SECRET = 'KRUGS4ZANFZSAYJAMRSW233TMVRXEZLU';
@@ -21,6 +22,7 @@ const SCHOOLS = [
       ['directeur@batisseurs.demo', 'Esther Mapendo', ['director']],
       ['comptable@batisseurs.demo', 'Patrick Muhindo', ['accountant']],
       ['caissier@batisseurs.demo', 'Grâce Kavira', ['cashier']],
+      ['rh@batisseurs.demo', 'Néhémie Kasereka', ['hr_manager']],
       ['enseignant.partage@ecoles.demo', 'Jonas Baraka', ['teacher']],
       ['parent@batisseurs.demo', 'Sifa Neema', ['parent']],
     ],
@@ -31,6 +33,7 @@ const SCHOOLS = [
       ['proprietaire@colombe.demo', 'Dieudonné Bahati', ['owner']],
       ['directeur@colombe.demo', 'Clarisse Furaha', ['director']],
       ['comptable@colombe.demo', 'Héritier Mugisho', ['accountant', 'cashier']],
+      ['rh@colombe.demo', 'Bienvenu Cirhuza', ['hr_manager']],
       ['enseignant.partage@ecoles.demo', 'Jonas Baraka', ['teacher', 'prefect']],
       ['parent@colombe.demo', 'Josué Akonkwa', ['parent']],
     ],
@@ -437,6 +440,45 @@ async function seedAccounting(c: pg.Client, tenantId: string, seed: number, requ
   return { expenses: created, transfers };
 }
 
+// ---------------------------------------------------------------------------
+// Phase 5 : personnel fictif. Salaires plausibles mais FICTIFS.
+// ---------------------------------------------------------------------------
+const teacher = (lastName: string, firstName: string, gender: 'M' | 'F', jobTitle: string, payCurrency: Currency, extra: object = {}) => ({
+  lastName, firstName, gender, jobTitle, department: 'teaching' as const, contractType: 'cdi' as const, payCurrency,
+  paymentMethod: 'mobile_money' as const, phone: `+24397${Math.abs([...lastName].reduce((h, ch) => h * 31 + ch.charCodeAt(0), 7)) % 10_000_000}`.padEnd(13, '0'),
+  ...extra,
+});
+const PAYROLL: Record<string, Omit<PayrollSeedOptions, 'tenantId'>> = {
+  'les-batisseurs': {
+    hrEmail: 'rh@batisseurs.demo', validatorEmail: 'comptable@batisseurs.demo',
+    staff: ({ m1 }) => [
+      { employee: { ...teacher('MAPENDO', 'Esther', 'F', 'Directrice', 'USD'), department: 'administration', hireYearsAgo: 6 }, base: '450', transport: '40', ipr: '25', linkEmail: 'directeur@batisseurs.demo' },
+      { employee: teacher('KAMBALE', 'David', 'M', 'Titulaire de 6e primaire', 'USD', { hireYearsAgo: 5 }), base: '200', transport: '20', ipr: '5' },
+      { employee: teacher('MASIKA', 'Ruth', 'F', 'Titulaire de 5e primaire', 'USD', { hireYearsAgo: 4 }), base: '190', transport: '20', ipr: '4' },
+      { employee: teacher('PALUKU', 'Samuel', 'M', 'Titulaire de 4e primaire', 'USD', { hireYearsAgo: 3 }), base: '180', transport: '20', ipr: '3' },
+      { employee: teacher('ZAWADI', 'Gloria', 'F', 'Titulaire de 1re primaire', 'USD', { hireYearsAgo: 2 }), base: '170', transport: '20' },
+      { employee: teacher('MUMBERE', 'Élie', 'M', 'Enseignant d\'éducation physique', 'USD', { contractType: 'cdd', hireDay: `${m1}-01`, contractEnd: `${m1}-20` }), base: '120', leaveOn: `${m1}-20` },
+      { employee: { ...teacher('KAVIRA', 'Naomie', 'F', 'Secrétaire', 'USD'), department: 'administration', hireYearsAgo: 3 }, base: '150', transport: '20' },
+      { employee: { ...teacher('BYAMUNGU', 'Moïse', 'M', 'Gardien', 'CDF'), department: 'support', paymentMethod: 'cash', hireYearsAgo: 4 }, base: '280000' },
+    ],
+    advance: { employeeIndex: 2, amount: '120', installment: '40', treasuryCode: '5711' },
+    bonus: { employeeIndex: 1, label: 'Prime de fin de trimestre', amount: '25' },
+  },
+  'la-colombe': {
+    hrEmail: 'rh@colombe.demo', validatorEmail: 'directeur@colombe.demo',
+    staff: () => [
+      { employee: { ...teacher('FURAHA', 'Clarisse', 'F', 'Directrice', 'USD'), department: 'administration', hireYearsAgo: 7 }, base: '380', transport: '40', ipr: '20', linkEmail: 'directeur@colombe.demo' },
+      { employee: teacher('CIZA', 'Benjamin', 'M', 'Titulaire de 3e primaire', 'CDF', { hireYearsAgo: 4 }), base: '350000', transport: '30000', ipr: '8000' },
+      { employee: teacher('MWAMINI', 'Divine', 'F', 'Titulaire de 2e primaire', 'CDF', { hireYearsAgo: 3 }), base: '330000', transport: '30000' },
+      { employee: teacher('BISIMWA', 'Christian', 'M', 'Titulaire de 1re primaire', 'CDF', { hireYearsAgo: 2 }), base: '320000', transport: '30000' },
+      { employee: teacher('NEEMA', 'Sarah', 'F', 'Éducatrice de maternelle', 'CDF', { hireYearsAgo: 2 }), base: '300000', transport: '25000' },
+      { employee: { ...teacher('AMANI', 'Gédéon', 'M', 'Sentinelle', 'CDF'), department: 'support', paymentMethod: 'cash', hireYearsAgo: 5 }, base: '200000' },
+    ],
+    advance: { employeeIndex: 2, amount: '150000', installment: '50000', treasuryCode: '5712' },
+    bonus: { employeeIndex: 3, label: 'Heures supplémentaires (remédiation)', amount: '45000' },
+  },
+};
+
 const client = new pg.Client({ connectionString: url });
 await client.connect();
 const pw = await hashPassword(DEMO_PASSWORD);
@@ -510,6 +552,17 @@ try {
     );
   }
   await client.query('COMMIT');
+  // Phase 5 : personnel et paie, via les services de l'API (connexion applicative, RLS active).
+  const appUrl = process.env.DATABASE_URL;
+  if (!appUrl) {
+    console.warn('DATABASE_URL absent : personnel et paie de démonstration non créés.');
+  } else {
+    for (const s of SCHOOLS) {
+      const tenantId = (await client.query('SELECT id FROM tenants WHERE slug = $1', [s.slug])).rows[0].id as string;
+      const r = await seedPayroll(appUrl, { tenantId, ...PAYROLL[s.slug] });
+      console.log(`  ${s.name} — personnel et paie : ${JSON.stringify(r)}`);
+    }
+  }
   console.log('Demo data ready.');
   console.log(`  Password for every demo account: ${DEMO_PASSWORD}`);
   console.log(`  Platform super admin: superadmin@plateforme.demo (TOTP secret ${DEMO_PLATFORM_TOTP_SECRET})`);

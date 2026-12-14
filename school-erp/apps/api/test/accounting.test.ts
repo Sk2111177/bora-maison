@@ -97,7 +97,7 @@ describe('Plan comptable', () => {
     const r = await T.A.owner.get('/school/accounting/accounts');
     assert.equal(r.status, 200);
     assert.equal(r.body.baseCurrency, 'USD');
-    assert.equal(r.body.accounts.length, 34);
+    assert.equal(r.body.accounts.length, 39);
     const cash = r.body.accounts.find((x: any) => x.code === '5711');
     assert.equal(cash.currency, 'USD');
     assert.equal(cash.treasury_kind, 'cash');

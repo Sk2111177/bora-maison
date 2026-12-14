@@ -19,6 +19,8 @@ export interface LineInput {
   debit?: bigint;
   credit?: bigint;
   currency: Currency;
+  /** Taux USD/CDF imposé (taux d'origine d'une dette ou d'une avance) ; sinon taux du jour de l'opération. */
+  fx?: string | null;
 }
 
 export interface Treasury { id: string; code: string; name: string; currency: Currency; treasury_kind: 'cash' | 'bank' | 'mobile_money'; is_active: boolean }
@@ -83,20 +85,21 @@ export async function opDate(c: DbClient, d: string | undefined): Promise<string
 export async function buildLines(c: DbClient, date: string, lines: LineInput[], fxLabel = 'Écart de conversion') {
   const base = await baseCurrency(c);
   let rate: RateRow | null = null;
-  if (lines.some((l) => l.currency !== base)) rate = await requireRate(c, date);
+  if (lines.some((l) => l.currency !== base && !l.fx)) rate = await requireRate(c, date);
   const m = rate ? toMicro(rate.rate) : null;
   let d = 0n;
   let cr = 0n;
   const out: Record<string, unknown>[] = lines.map((l) => {
     const debit = l.debit ?? 0n;
     const credit = l.credit ?? 0n;
-    const db = convert(debit, l.currency, base, m);
-    const cb = convert(credit, l.currency, base, m);
+    const lm = l.currency === base ? null : l.fx ? toMicro(l.fx) : m;
+    const db = convert(debit, l.currency, base, lm);
+    const cb = convert(credit, l.currency, base, lm);
     d += db;
     cr += cb;
     return {
       account_id: l.accountId, label: l.label ?? null, debit: fromCents(debit), credit: fromCents(credit), currency: l.currency,
-      fx: l.currency === base ? null : rate!.rate, debit_base: fromCents(db), credit_base: fromCents(cb),
+      fx: l.currency === base ? null : (l.fx ?? rate!.rate), debit_base: fromCents(db), credit_base: fromCents(cb),
     };
   });
   const diff = d - cr;

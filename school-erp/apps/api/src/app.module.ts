@@ -20,6 +20,9 @@ import { RatesService } from './finance/rates.service.js';
 import { AllErrorsFilter } from './common/errors.filter.js';
 import { DbService } from './db/db.service.js';
 import { HealthController } from './health.controller.js';
+import { EmployeesService } from './hr/employees.service.js';
+import { HrController } from './hr/hr.controller.js';
+import { PayrollService } from './hr/payroll.service.js';
 import { PlatformController } from './platform/platform.controller.js';
 import { PlatformService } from './platform/platform.service.js';
 import { SchoolController } from './tenant/school.controller.js';
@@ -35,7 +38,7 @@ export class AppModule {
     return {
       module: AppModule,
       controllers: [HealthController, AuthController, SchoolController, PlatformController, AcademicsController,
-        FinanceController, PublicReceiptController, AccountingController],
+        FinanceController, PublicReceiptController, AccountingController, HrController],
       providers: [
         { provide: CONFIG, useValue: config },
         DbService,
@@ -52,6 +55,8 @@ export class AppModule {
         AccountingService,
         TreasuryService,
         ExpensesService,
+        EmployeesService,
+        PayrollService,
         { provide: APP_GUARD, useClass: AccessGuard },
         { provide: APP_FILTER, useClass: AllErrorsFilter },
       ],

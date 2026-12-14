@@ -12,7 +12,8 @@ export const JOURNALS: Record<string, string> = { CA: 'Caisse', BQ: 'Banque', MM
 export const SOURCE_LABELS: Record<string, string> = {
   payment: 'Encaissement', payment_cancel: 'Annulation encaissement', expense: 'Dépense', expense_cancel: 'Annulation dépense',
   transfer: 'Virement', transfer_cancel: 'Annulation virement', cash_count: 'Arrêté de caisse', manual: 'Écriture manuelle',
-  manual_reversal: 'Contre-passation',
+  manual_reversal: 'Contre-passation', payroll: 'Paie', payroll_cancel: 'Annulation paie', payroll_payment: 'Versement salaires',
+  payroll_payment_cancel: 'Annulation versement salaires', advance: 'Avance sur salaire', advance_cancel: 'Annulation avance',
 };
 
 export interface AccountInput {

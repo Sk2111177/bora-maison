@@ -39,7 +39,7 @@ const ManualEntrySchema = z.object({
   }).strict()).min(2).max(50),
 }).strict();
 const LockSchema = z.object({ lockedUntil: zDate, reason: z.string().trim().min(3).max(1000) }).strict();
-const JournalQuery = Period.extend({ journal: z.enum(['CA', 'BQ', 'MM', 'VI', 'OD']).optional(), search: z.string().trim().min(1).max(100).optional() });
+const JournalQuery = Period.extend({ journal: z.enum(['CA', 'BQ', 'MM', 'VI', 'OD', 'PA']).optional(), search: z.string().trim().min(1).max(100).optional() });
 
 const ExpenseSchema = z.object({
   expenseDate: zDate.optional(),

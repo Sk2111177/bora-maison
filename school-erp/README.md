@@ -13,7 +13,7 @@ Row-Level Security.
 | **2** | Élèves, inscriptions, classes, années scolaires | ✅ **livrée et testée** |
 | **3** | Frais, paiements, reçus, multidevise USD/CDF | ✅ **livrée et testée** |
 | **4** | Comptabilité en partie double, caisses, dépenses, rapports | ✅ **livrée et testée** |
-| 5 | RH et paie | à faire |
+| **5** | Ressources humaines et paie | ✅ **livrée et testée** |
 | 6 | Pédagogie et bulletins | à faire |
 | 7 | Parents, notifications, stocks | à faire |
 | 8 | PWA hors ligne, synchronisation, tests de sécurité, déploiement | à faire (manifeste PWA seulement) |
@@ -72,9 +72,23 @@ Ce qui fonctionne aujourd'hui (Phases 1 à 4) :
   comptabilisé ; écritures manuelles (OD) ; journal, grand livre, balance,
   compte de résultat (graphique mensuel), exports CSV ; clôture des périodes
   (irréversible) ; devise de référence figée dès le premier paiement.
-- **150 tests automatisés** dont l'isolation RLS testée directement en base.
+- **Personnel et paie (Phase 5)** : registre du personnel (fiches jamais
+  supprimées, départ daté et motivé, suspension), **éléments de salaire datés
+  et jamais modifiés** (une augmentation clôt l'ancien montant, l'historique
+  reste exact), devise de paie USD ou CDF par employé. Paie mensuelle
+  **préparée par une personne et validée par une autre** ; prorata des
+  entrées/sorties en cours de mois, primes et retenues ponctuelles, cotisations
+  en pourcentage paramétrables (CNSS, INPP, ONEM — taux indicatifs à vérifier),
+  IPR saisi en retenue fixe, **avances sur salaire** versées depuis une caisse
+  et retenues automatiquement. La validation passe l'écriture (6611/6641 au
+  débit ; 421, 431, 433, 447, 4211 au crédit) ; les nets sont versés depuis une
+  caisse ou un compte, avec contrôle du solde et écart de change au jour du
+  versement. Bulletin imprimable, journal de paie et état des cotisations en
+  CSV, masse salariale par devise. Les salaires ne sont visibles qu'avec la
+  permission paie ; personne ne fixe sa propre rémunération.
+- **174 tests automatisés** dont l'isolation RLS testée directement en base.
 
-Les modules des phases 5 à 8 **n'existent pas encore** ; l'interface les
+Les modules des phases 6 à 8 **n'existent pas encore** ; l'interface les
 signale comme « non disponible ».
 
 ## Démarrage rapide (développement)
@@ -108,9 +122,11 @@ Mot de passe commun : `Demo!2026-erp`
 | `directeur@batisseurs.demo` | Directeur — Institut Les Bâtisseurs |
 | `comptable@batisseurs.demo` | Comptable — taux, tarifs, réductions, annulations, exports |
 | `caissier@batisseurs.demo` | Caissier — encaissements et reçus (ne peut pas annuler) |
+| `rh@batisseurs.demo` | Responsable RH — personnel, salaires, préparation de la paie |
 | `parent@batisseurs.demo` | Parent (espace parent en Phase 7) |
 | `proprietaire@colombe.demo` | Propriétaire — Complexe Scolaire La Colombe (CDF) |
 | `comptable@colombe.demo` | Comptable **et** caissier — La Colombe |
+| `rh@colombe.demo` | Responsable RH — La Colombe (la paie y est validée par la directrice) |
 | `enseignant.partage@ecoles.demo` | Enseignant aux Bâtisseurs, enseignant + préfet à La Colombe |
 
 MFA du super administrateur de démonstration : ajoutez la clé
@@ -139,6 +155,7 @@ npm test
 - [Validation de la Phase 2](docs/validation-phase2.md)
 - [Validation de la Phase 3](docs/validation-phase3.md)
 - [Validation de la Phase 4](docs/validation-phase4.md)
+- [Validation de la Phase 5](docs/validation-phase5.md)
 
 ## Structure
 

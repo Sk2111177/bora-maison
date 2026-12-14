@@ -34,6 +34,8 @@ export default function SchoolLayout({ children }: { children: ReactNode }) {
     can('school.treasury.read') && { href: `${base}/tresorerie`, label: 'Trésorerie' },
     can('school.expenses.read') && { href: `${base}/depenses`, label: 'Dépenses' },
     can('school.accounting.read') && { href: `${base}/comptabilite`, label: 'Comptabilité' },
+    can('school.hr.read') && { href: `${base}/personnel`, label: 'Personnel' },
+    can('school.payroll.read') && { href: `${base}/paie`, label: 'Paie' },
     can('school.profile.read') && { href: `${base}/parametres`, label: 'Établissement' },
     can('school.users.read') && { href: `${base}/utilisateurs`, label: 'Utilisateurs' },
     can('school.roles.read') && { href: `${base}/roles`, label: 'Rôles et permissions' },

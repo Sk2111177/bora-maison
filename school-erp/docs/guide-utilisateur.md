@@ -1,4 +1,4 @@
-# Guide utilisateur — Phases 1 à 4
+# Guide utilisateur — Phases 1 à 5
 
 ## Se connecter
 
@@ -249,6 +249,49 @@ qui reçoit l'argent ; sinon c'est la caisse par défaut.
 
 La devise de référence de l'établissement ne peut plus être changée une fois
 le premier paiement enregistré.
+
+### Personnel et paie (Phase 5)
+
+**Personnel.** Le registre liste enseignants, administratifs et personnel
+d'appui (recherche, filtre par service et statut, export CSV). Une fiche
+n'est jamais supprimée : *Suspendre* (motif obligatoire ; une personne
+suspendue n'est pas payée) ou *Enregistrer un départ* (dernier jour et motif ;
+le dernier mois est payé au prorata, la fiche est ensuite figée). La devise de
+paie (USD ou CDF) se choisit à la création et ne change plus dès le premier
+élément de salaire. Un compte utilisateur peut être lié à la fiche.
+
+**Rémunération** (sur la fiche, avec la permission paie) : salaire de base,
+indemnités (transport, logement… soumises ou non aux cotisations), retenues
+fixes. Pour une augmentation, saisissez le nouveau montant et sa date d'effet :
+l'ancien élément est clos la veille et reste dans l'historique. On ne peut pas
+modifier un mois dont la paie est déjà validée, ni sa propre rémunération.
+L'**IPR** n'est pas calculé automatiquement : saisissez la retenue mensuelle
+calculée selon le barème en vigueur (case « Impôt retenu à la source »).
+
+**Avances.** Depuis la fiche, *Accorder une avance* : montant, mensualité,
+caisse (dans la devise de paie). L'argent sort de la caisse (solde contrôlé)
+et l'avance est retenue automatiquement sur les paies suivantes. Annulable
+tant qu'aucune paie ne l'a retenue.
+
+**Paie du mois** (menu *Paie*) :
+1. le responsable RH choisit le mois et clique *Calculer les bulletins* ;
+2. il ajoute si besoin des primes, retenues pour absence ou autres retenues ;
+   chaque ajout recalcule le bulletin ; *Recalculer* après un changement de
+   salaire ou de taux ;
+3. une **autre personne** (comptable, directeur) relit et *Valide la paie* :
+   l'écriture des salaires et des cotisations est passée, les bulletins sont
+   figés ;
+4. *Verser les salaires* : choisissez la caisse ou le compte (une devise à la
+   fois) ; le solde est contrôlé et l'écriture passée ;
+5. une paie validée s'annule (motif) tant qu'aucun salaire n'a été versé ;
+   annulez d'abord les versements si nécessaire. Une nouvelle paie du mois
+   peut alors être préparée.
+
+Chaque bulletin s'imprime (*Paie* → mois → nom de l'employé → *Imprimer*).
+Les exports *Journal de paie* et *Cotisations* donnent les montants à
+reverser à la CNSS, l'INPP, l'ONEM et l'État. Onglet *Cotisations* : taux en
+pourcentage (les taux proposés sont indicatifs, à vérifier), modifiables par
+la comptabilité ; un changement ne touche que les paies calculées ensuite.
 
 ### Journal d'audit
 Historique non modifiable de toutes les opérations : qui, quand, quoi, depuis
