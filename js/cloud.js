@@ -4,7 +4,7 @@
 /* Identifiants PUBLICS du projet Firebase (ils ne sont pas secrets : la sécurité vient des règles Firestore).
    Tant qu'ils sont vides, l'appli garde l'ancien compte enregistré sur le téléphone. */
 // ready : passer à true une fois Authentication (e-mail) et Firestore (avec les règles) activés dans Firebase.
-const CLOUD_CONFIG = { apiKey: 'AIzaSyClYpEQZYm_2nZrr92KMlVHJnyxsyrWRvA', projectId: 'heaven-sarl', ready: false };
+const CLOUD_CONFIG = { apiKey: 'AIzaSyClYpEQZYm_2nZrr92KMlVHJnyxsyrWRvA', projectId: 'heaven-sarl', ready: true };
 
 const SESSION_KEY = 'hvn_cloud_session', SYNC_KEY = 'hvn_cloud_sync';
 
