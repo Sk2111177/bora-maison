@@ -17,7 +17,7 @@ object CloudConfig {
     const val API_KEY = "AIzaSyClYpEQZYm_2nZrr92KMlVHJnyxsyrWRvA"
     const val PROJECT_ID = "heaven-sarl"
     /** Passer à true une fois Authentication (e-mail) et Firestore (avec les règles) activés dans Firebase. */
-    const val READY = false
+    const val READY = true
 }
 
 class CloudError(val code: String) : Exception(code)
