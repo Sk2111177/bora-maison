@@ -369,14 +369,16 @@ const Pages = {
   // ================================================================== PLUS
   more() {
     const item = (emo, label, fn) => h('button', { class: 'row menu', onclick: fn }, h('span', { class: 'emo' }, emo), h('span', { class: 'grow' }, label), h('span', { class: 'muted' }, '›'));
-    return [card(h('b', null, '👤 ' + (S.d.account ? S.d.account.name : '')), h('small', { class: 'muted block' }, S.d.account ? S.d.account.login : '')),
+    const who = Cloud.signedIn ? [(S.d.profile && S.d.profile.name) || '', Cloud.displayLogin(Cloud.session.email)] : [S.d.account ? S.d.account.name : '', S.d.account ? S.d.account.login : ''];
+    return [h('button', { class: 'card clickable', onclick: () => Cloud.signedIn && App.syncInfo() }, h('b', null, (Cloud.signedIn ? '☁️ ' : '👤 ') + who[0]), h('small', { class: 'muted block' }, who[1])),
       card(item('📱', T('Mes comptes / Mobile Money'), () => App.go('accounts')), item('📩', T('Importer un SMS Mobile Money'), () => Forms.sms()),
         item('💱', T('Dollar ⇄ Franc congolais'), () => App.go('convert')), item('✅', T('Planning de la journée'), () => App.go('plan')),
         item('🏡', T('Visites des amis'), () => App.go('visits'))),
       card(item('💾', T('Sauvegarde et export'), () => App.go('backup')), item('⚙', T('Paramètres'), () => Forms.settings()),
         item('📲', T("Installer l'appli sur l'écran d'accueil"), () => App.installHelp()),
-        item('🔒', T('Changer le mot de passe'), () => App.changePassword()), item('🚪', T('Se déconnecter'), () => { Auth.loggedIn = false; location.reload(); })),
-      card(h('p', { class: 'muted small' }, T("HVN GESTION — version web. Vos données restent dans ce navigateur, sur ce téléphone. Rien n'est envoyé sur internet.")),
+        item('🔒', T('Changer le mot de passe'), () => App.changePassword()), item('🚪', T('Se déconnecter'), () => Cloud.signedIn ? Sync.signOut() : (Auth.loggedIn = false, location.reload()))),
+      card(h('p', { class: 'muted small' }, Cloud.signedIn ? T('HVN GESTION — version web. Vos données sont dans votre compte en ligne (Firebase) et sur ce téléphone ; vous seul y avez accès.')
+        : T("HVN GESTION — version web. Vos données restent dans ce navigateur, sur ce téléphone. Rien n'est envoyé sur internet.")),
         h('p', { class: 'muted small' }, T("Le Trading Premium n'existe que dans l'appli Android pour l'instant.")))];
   }
 };

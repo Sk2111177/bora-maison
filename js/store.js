@@ -90,6 +90,7 @@ const S = {
   save() {
     S.d.version = 6;
     try { localStorage.setItem(KEY, JSON.stringify(S.d)); } catch (e) { UI && UI.toast && UI.toast(T('Échec de la sauvegarde')); }
+    if (typeof Sync !== 'undefined') Sync.changed();
   },
 
   newId() { S._c = ((S._c || 0) + 1) % 100; return Date.now() * 100 + S._c; },

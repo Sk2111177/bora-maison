@@ -1,6 +1,6 @@
 /* HVN GESTION — fonctionnement hors ligne : les fichiers de l'appli sont gardés sur le téléphone. */
-const VERSION = 'hvn-web-1';
-const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'js/i18n.js', 'js/store.js', 'js/ui.js', 'js/forms.js',
+const VERSION = 'hvn-web-2';
+const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'js/i18n.js', 'js/store.js', 'js/cloud.js', 'js/ui.js', 'js/forms.js',
   'js/pages.js', 'js/app.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
