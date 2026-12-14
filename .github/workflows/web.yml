@@ -23,5 +23,7 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./web
+          # Garder les autres dossiers du site (ex. la démo BORA dans bora/)
+          keep_files: true
           exclude_assets: "tools/**,i18n-web-en.json"
           commit_message: "Version web HVN GESTION"
