@@ -183,6 +183,69 @@ UPDATE`) pendant une inscription, ce qui empêche de dépasser la capacité ; un
 un verrou consultatif transactionnel garantit qu'un renvoi rejoue la première
 création au lieu d'en créer une seconde.
 
+## Schéma de la base (Phase 3 — finances, migration `0005_fees_payments.sql`)
+
+| Table | Rôle | Modifiable ? |
+|---|---|---|
+| `exchange_rates` | taux USD→CDF datés, avec source et auteur | **ajout seul** (déclencheur `append_only`, pas de droit `UPDATE`) |
+| `fee_types` | types de frais (inscription, minerval…) | nom, ordre, activation |
+| `fee_schedules` | tarif d'une année : type, niveau et/ou section facultatifs, montant, devise, échéance | libellé, montant, échéance, activation (année non clôturée) ; ne touche jamais les frais déjà générés |
+| `student_charges` | frais dû par un élève (copie du tarif) | montant, devise et élève **immuables** (déclencheur) ; annulation motivée et définitive |
+| `charge_reductions` | réduction ou exonération motivée sur un frais | annulation seulement |
+| `payments` | paiement : montant et devise d'origine, mode, référence, **conversion figée** (`reference_currency`, `amount_reference`, `fx_usd_cdf`, `fx_rate_id`, `fx_rate_date`, `fx_rate_source`), n° de reçu, jeton de vérification | seuls les champs d'annulation et le compteur d'impressions changent (déclencheur) ; annulation définitive |
+| `payment_allocations` | répartition d'un paiement sur des frais : `amount` (devise du paiement) et `applied_amount` (devise du frais) | **ajout seul** |
+| vue `charge_balances` | solde de chaque frais dans **sa** devise (`security_invoker` : la RLS de l'appelant s'applique) | — |
+
+Aucune de ces tables n'a de droit `DELETE` pour `erp_app`.
+
+### Conversion USD / CDF
+
+- Convention : `1 USD = fx_usd_cdf CDF`, 6 décimales (`numeric(18,6)`).
+- Calcul en entiers (`apps/api/src/finance/money.ts`) : montants en centimes,
+  taux en millionièmes, arrondi au plus proche (demi vers le haut). Aucun
+  nombre flottant.
+- Taux utilisé : le plus récent dont la date est ≤ date du paiement. Absent →
+  409 `RATE_MISSING` ; plus de 7 jours → 409 `RATE_STALE`. Le taux n'est
+  demandé que si une conversion a réellement lieu.
+- Quand le paiement couvre exactement le reste d'un frais dans une autre
+  devise, le frais est soldé à l'identique (pas de centime résiduel dû à
+  l'arrondi).
+- Un nouveau taux ne recalcule jamais un paiement : la conversion est copiée
+  dans la ligne `payments`.
+- Contrainte en base : sans taux, le paiement est forcément dans la devise de
+  référence et `amount_reference = amount`.
+
+### Encaissement (une transaction)
+
+1. Référence client (`clientRef`) : verrou consultatif ; si elle existe déjà,
+   même paiement renvoyé (`replayed: true`), ou 409 `CLIENT_REF_REUSED` si le
+   contenu diffère.
+2. Verrou `FOR UPDATE` sur les frais ouverts de l'élève : deux caissiers ne
+   peuvent pas encaisser deux fois le même solde.
+3. Répartition : choisie, ou automatique (frais dans la devise du paiement
+   d'abord, puis les autres, chacun du plus ancien au plus récent). Montant
+   supérieur au reste → 409 `OVERPAYMENT` (pas de trop-perçu silencieux).
+4. Numéro de reçu `AAAA-000123` tiré du compteur de l'école `receipt:AAAA`
+   dans la même transaction : pas de trou, pas de doublon.
+5. Jeton de vérification aléatoire (18 octets) pour le QR code.
+6. Paiement, répartition et audit enregistrés ensemble.
+
+La vérification publique passe par la fonction `public_verify_receipt(jeton)`
+(`SECURITY DEFINER`) qui ne renvoie que l'établissement, le n° de reçu, la
+date, le montant, l'initiale du nom et le prénom de l'élève, et le statut.
+
+### Séparation des tâches
+
+| Action | Permission | Rôles par défaut |
+|---|---|---|
+| Saisir un taux | `school.rates.create` | propriétaire, directeur, comptable |
+| Créer / modifier des tarifs, ajouter un frais | `school.fees.create` / `update` | propriétaire, directeur, comptable |
+| Accorder ou retirer une réduction | `school.fees.validate` | propriétaire, directeur, comptable |
+| Annuler un frais (sans paiement) | `school.fees.cancel` | propriétaire, directeur, comptable |
+| Encaisser, imprimer un reçu | `school.payments.create` | + caissier |
+| Annuler un paiement | `school.payments.cancel` **et** ne pas en être l'auteur | propriétaire, directeur, comptable |
+| Exporter journal et impayés | `school.payments.export` | propriétaire, directeur, comptable |
+
 ## Règles pour les phases suivantes
 
 Toute nouvelle table propre à une école doit :
@@ -203,5 +266,8 @@ Finances (phases 3-4) — principes déjà arrêtés :
 - taux de change historisés, jamais recalculés a posteriori ; aucun
   agrégat ne mélange USD et CDF sans conversion explicite ;
 - écritures en partie double équilibrées (contrainte vérifiée en base) ;
-- clés d'idempotence uniques par école pour les paiements ; paiements hors
-  ligne en statut « en attente » jusqu'à confirmation du serveur.
+- clés d'idempotence uniques par école pour les paiements (fait en Phase 3) ;
+  paiements hors ligne en statut « en attente » jusqu'à confirmation du
+  serveur (Phase 8).
+- Phase 4 : chaque paiement valide et chaque annulation devront produire une
+  écriture équilibrée (la Phase 3 n'en produit pas encore).

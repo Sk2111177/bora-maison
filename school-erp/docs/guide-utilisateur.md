@@ -1,4 +1,4 @@
-# Guide utilisateur — Phases 1 et 2
+# Guide utilisateur — Phases 1 à 3
 
 ## Se connecter
 
@@ -119,6 +119,76 @@ inscrite au journal d'audit.
 
 **Exports** : *Exporter (CSV)* (liste générale) et *Liste (CSV)* sur une
 classe, lisibles directement dans Excel.
+
+### Finances (Phase 3)
+
+**Qui fait quoi (rôles par défaut, ajustables)**
+
+| Rôle | Taux | Tarifs et frais | Réductions | Encaisser | Annuler un paiement | Exports |
+|---|---|---|---|---|---|---|
+| Propriétaire, Directeur, Comptable | saisir | gérer | accorder, retirer | oui | oui, sauf ses propres paiements | oui |
+| Caissier | consulter | consulter | — | oui | non | non |
+| Secrétaire | — | consulter | — | non | non | non |
+
+**Avant de commencer (comptable)**
+1. *Taux USD/CDF* : saisissez le taux du jour (1 USD = … CDF) et sa source.
+   Un taux enregistré n'est jamais modifié : en cas d'erreur, saisissez-en un
+   nouveau. Sans taux de moins de 7 jours, les paiements qui demandent une
+   conversion sont refusés ; les paiements sans conversion restent possibles.
+2. *Frais et tarifs* : « Charger les types proposés » (inscription, minerval,
+   bulletin, examen, uniforme), puis « Nouveau tarif » : libellé imprimé sur le
+   reçu, montant, devise (USD ou CDF), échéance, et éventuellement un niveau
+   et/ou une section. Exemple : « Minerval 1er trimestre », 80 USD, 1re primaire,
+   échéance au 15 octobre.
+3. Les élèves inscrits **après** la création d'un tarif reçoivent les frais
+   automatiquement. Pour les élèves déjà inscrits : « Appliquer aux élèves
+   inscrits » (aucun doublon possible).
+
+Modifier le montant d'un tarif ne change pas les frais déjà attribués : seuls
+les élèves inscrits ensuite reçoivent le nouveau montant.
+
+**Encaisser (caissier)**
+1. *Encaisser* → rechercher l'élève (nom ou matricule) → *Choisir*. Les frais
+   restant dus s'affichent, avec leur équivalent dans la devise choisie.
+2. Choisir la devise reçue, saisir le montant (ou « Remplir avec le reste à
+   payer »), le mode (espèces, mobile money, virement, chèque) et la référence.
+3. « Affecter à » : *Automatique* solde d'abord les frais les plus anciens dans
+   la même devise ; ou choisissez un frais précis.
+4. L'aperçu indique la contre-valeur et le taux. *Enregistrer et imprimer le
+   reçu* → confirmation → page du reçu → *Imprimer le reçu*.
+
+Un montant supérieur au reste à payer est refusé : encaissez seulement ce qui
+est dû. Un double clic ou une connexion qui coupe pendant l'envoi ne crée pas
+deux paiements.
+
+**Le reçu** porte un numéro unique et sans trou (`2026-000123`), le taux
+appliqué si une conversion a eu lieu, la répartition sur les frais et un
+QR code. La première impression est marquée **ORIGINAL**, les suivantes
+**DUPLICATA**. Le QR code ouvre une page publique qui confirme, sans
+connexion, que le reçu existe, son montant et s'il a été annulé : un reçu
+modifié à la main ou fabriqué ne passe pas ce contrôle.
+
+**Annuler un paiement** (erreur d'élève, chèque impayé…) : depuis le reçu,
+*Annuler le paiement*, motif obligatoire. Seule une personne autorisée **autre
+que celle qui a encaissé** peut le faire. Le reçu reste consultable avec la
+mention ANNULÉ et le solde de l'élève est rétabli. Rien n'est jamais supprimé.
+
+**Fiche élève → Compte de l'élève** : frais, réductions, paiements et reste à
+payer, séparés par devise. Depuis cette carte : *Encaisser*, *Réduction*
+(montant et motif, au plus le reste à payer), *Annuler* un frais qui n'a reçu
+aucun paiement, *Ajouter un frais* ponctuel (sortie, uniforme…).
+
+**Suivi**
+- *Finances* : encaissé aujourd'hui et ce mois, facturé, payé, reste à payer
+  et part échue, par devise, et graphique des 30 derniers jours.
+- *Journal de caisse* : paiements d'un jour ou d'une période, par caissier ;
+  totaux par devise et par mode de paiement ; les paiements annulés sont
+  listés mais exclus des totaux. Export CSV.
+- *Impayés* : reste à payer par élève et par devise, filtrable par classe et
+  par échéance dépassée, avec un lien direct vers l'encaissement. Export CSV.
+
+Les montants en USD et en CDF ne sont **jamais additionnés** : chaque total
+est affiché dans sa devise.
 
 ### Journal d'audit
 Historique non modifiable de toutes les opérations : qui, quand, quoi, depuis

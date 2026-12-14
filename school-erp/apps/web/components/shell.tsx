@@ -15,7 +15,7 @@ export function TopBar({ title, children }: { title?: string; children?: ReactNo
     router.replace('/login');
   }
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur">
+    <header className="print:hidden sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur">
       {children}
       <Link href="/espace" className="flex items-center gap-2 font-semibold">
         <img src="/icon.svg" alt="" className="h-7 w-7" />
@@ -34,14 +34,17 @@ export interface NavItem { href: string; label: string }
 export function AppShell({ title, subtitle, nav, banner, children }: { title: string; subtitle?: string; nav: NavItem[]; banner?: ReactNode; children: ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const active = (href: string) => pathname === href || (href.split('/').length > 3 && pathname.startsWith(href));
+  const matches = (href: string) => pathname === href || (href.split('/').length > 3 && pathname.startsWith(`${href}/`));
+  // Seule l'entrée la plus précise est active (« Finances » ne s'allume pas sur « Journal de caisse »).
+  const best = nav.filter((n) => matches(n.href)).sort((a, b) => b.href.length - a.href.length)[0]?.href;
+  const active = (href: string) => href === best;
   return (
     <div className="min-h-screen">
       <TopBar title={title}>
         <button className="rounded p-1.5 ring-1 ring-slate-200 md:hidden" onClick={() => setOpen(!open)} aria-label="Menu">☰</button>
       </TopBar>
       <div className="flex">
-        <nav className={`${open ? 'block' : 'hidden'} fixed inset-x-0 top-14 z-10 border-b border-slate-200 bg-white p-3 md:sticky md:block md:h-[calc(100vh-3.5rem)] md:w-60 md:border-b-0 md:border-r`}>
+        <nav className={`${open ? 'block' : 'hidden'} print:hidden fixed inset-x-0 top-14 z-10 border-b border-slate-200 bg-white p-3 md:sticky md:block md:h-[calc(100vh-3.5rem)] md:w-60 md:border-b-0 md:border-r`}>
           <div className="mb-3 px-3">
             <div className="truncate font-semibold">{title}</div>
             {subtitle && <div className="text-xs text-slate-500">{subtitle}</div>}
@@ -54,7 +57,7 @@ export function AppShell({ title, subtitle, nav, banner, children }: { title: st
             ))}
           </ul>
         </nav>
-        <main className="min-w-0 flex-1 space-y-6 p-4 sm:p-8">
+        <main className="min-w-0 flex-1 space-y-6 p-4 sm:p-8 print:p-0">
           {banner}
           {children}
         </main>

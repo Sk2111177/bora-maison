@@ -10,6 +10,7 @@ import {
   type ClassRow, type Enrollment, type StudentDetail, type Year,
 } from '@/lib/academics';
 import { useSchool } from '@/lib/school';
+import { StudentAccount } from '@/components/student-account';
 
 export default function StudentPage() {
   const { studentId } = useParams<{ studentId: string }>();
@@ -143,6 +144,8 @@ export default function StudentPage() {
           </ol>
         )}
       </Card>
+
+      {can('school.fees.read') && <StudentAccount key={s.enrollments.length} studentId={s.id} />}
     </>
   );
 }

@@ -11,14 +11,14 @@ Row-Level Security.
 |---|---|---|
 | **1** | Architecture, authentification, multi-tenancy, gestion des écoles | ✅ **livrée et testée** |
 | **2** | Élèves, inscriptions, classes, années scolaires | ✅ **livrée et testée** |
-| 3 | Frais, paiements, reçus, multidevise USD/CDF | à faire |
+| **3** | Frais, paiements, reçus, multidevise USD/CDF | ✅ **livrée et testée** |
 | 4 | Comptabilité en partie double, caisses, dépenses, rapports | à faire |
 | 5 | RH et paie | à faire |
 | 6 | Pédagogie et bulletins | à faire |
 | 7 | Parents, notifications, stocks | à faire |
 | 8 | PWA hors ligne, synchronisation, tests de sécurité, déploiement | à faire (manifeste PWA seulement) |
 
-Ce qui fonctionne aujourd'hui (Phases 1 et 2) :
+Ce qui fonctionne aujourd'hui (Phases 1 à 3) :
 
 - **Administration centrale** : création d'établissements avec leur propriétaire,
   statuts d'abonnement (essai, actif, en attente de paiement, suspendu, expiré,
@@ -47,10 +47,22 @@ Ce qui fonctionne aujourd'hui (Phases 1 et 2) :
   conservé** (aucune suppression), statistiques d'effectifs (graphique filles /
   garçons par niveau), exports CSV compatibles Excel protégés contre
   l'injection de formules, double soumission sans doublon (référence client).
-- **88 tests automatisés** dont l'isolation RLS testée directement en base.
+- **Finances (Phase 3)** : taux USD/CDF historisés (jamais modifiés, refus
+  d'encaisser avec un taux absent ou de plus de 7 jours), types de frais et
+  tarifs par année, niveau et section, frais dus générés à l'inscription,
+  réductions motivées, encaissement en USD ou en CDF avec **conversion figée
+  au moment du paiement** (montant et devise d'origine, taux, date et source du
+  taux, contre-valeur dans la devise de référence), répartition automatique ou
+  choisie, **reçus numérotés sans trou** avec QR code de vérification publique
+  et mention ORIGINAL / DUPLICATA, annulation motivée **interdite à l'auteur du
+  paiement**, journal de caisse, impayés, tableau de bord par devise, exports
+  CSV. Montants calculés en entiers (jamais de flottant), USD et CDF jamais
+  additionnés.
+- **122 tests automatisés** dont l'isolation RLS testée directement en base.
 
-Les modules des phases 3 à 8 **n'existent pas encore** ; l'interface les
-signale comme « non disponible ».
+Les modules des phases 4 à 8 **n'existent pas encore** ; l'interface les
+signale comme « non disponible ». En particulier, les paiements ne génèrent
+pas encore d'écritures comptables : la partie double arrive en Phase 4.
 
 ## Démarrage rapide (développement)
 
@@ -81,7 +93,9 @@ Mot de passe commun : `Demo!2026-erp`
 | `auditeur@plateforme.demo` | Auditeur plateforme (doit activer sa MFA à la 1re connexion) |
 | `proprietaire@batisseurs.demo` | Propriétaire — Institut Les Bâtisseurs (USD) |
 | `directeur@batisseurs.demo` | Directeur — Institut Les Bâtisseurs |
-| `comptable@batisseurs.demo`, `caissier@batisseurs.demo`, `parent@batisseurs.demo` | Autres rôles |
+| `comptable@batisseurs.demo` | Comptable — taux, tarifs, réductions, annulations, exports |
+| `caissier@batisseurs.demo` | Caissier — encaissements et reçus (ne peut pas annuler) |
+| `parent@batisseurs.demo` | Parent (espace parent en Phase 7) |
 | `proprietaire@colombe.demo` | Propriétaire — Complexe Scolaire La Colombe (CDF) |
 | `comptable@colombe.demo` | Comptable **et** caissier — La Colombe |
 | `enseignant.partage@ecoles.demo` | Enseignant aux Bâtisseurs, enseignant + préfet à La Colombe |
@@ -110,6 +124,7 @@ npm test
 - [Guide utilisateur](docs/guide-utilisateur.md)
 - [Validation de la Phase 1](docs/validation-phase1.md)
 - [Validation de la Phase 2](docs/validation-phase2.md)
+- [Validation de la Phase 3](docs/validation-phase3.md)
 
 ## Structure
 

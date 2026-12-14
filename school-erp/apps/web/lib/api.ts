@@ -41,7 +41,8 @@ export async function api<T = any>(path: string, opts: CallOptions = {}): Promis
   if (!res.ok) {
     if (res.status === 401 && typeof window !== 'undefined' && !path.startsWith('/auth/login')) {
       const next = encodeURIComponent(window.location.pathname);
-      if (!window.location.pathname.startsWith('/login')) window.location.href = `/login?next=${next}`;
+      // Pages publiques (connexion, vérification d'un reçu) : pas de redirection.
+      if (!/^\/(login|verifier)(\/|$)/.test(window.location.pathname)) window.location.href = `/login?next=${next}`;
     }
     const detail = data?.issues?.map((i: any) => `${i.path}: ${i.message}`).join(' · ');
     throw new ApiError(res.status, data?.code ?? 'ERROR', [data?.message ?? 'Erreur', detail].filter(Boolean).join(' — '), data);

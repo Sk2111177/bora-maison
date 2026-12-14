@@ -5,7 +5,10 @@
 import 'reflect-metadata';
 import pg from 'pg';
 import { RDC_LEVELS, SUGGESTED_SECTIONS } from '../academics/years.service.js';
+import { randomBytes } from 'node:crypto';
 import { encryptSecret, hashPassword } from '../common/crypto.js';
+import { SUGGESTED_FEE_TYPES } from '../finance/fees.service.js';
+import { convert, fromCents, toCents, toMicro, type Currency } from '../finance/money.js';
 
 export const DEMO_PASSWORD = 'Demo!2026-erp';
 export const DEMO_PLATFORM_TOTP_SECRET = 'KRUGS4ZANFZSAYJAMRSW233TMVRXEZLU';
@@ -158,6 +161,130 @@ async function seedAcademics(c: pg.Client, tenantId: string, seed: number, level
   return { students };
 }
 
+// ---------------------------------------------------------------------------
+// Phase 3 : frais, taux et paiements fictifs. Les conversions utilisent le
+// même module que l'API (money.ts) : montants exacts, taux figé par paiement.
+// ---------------------------------------------------------------------------
+interface FeePlan { inscr: [string, Currency]; minerval: Record<string, [string, Currency]>; bulletin: [string, Currency] }
+
+async function seedFinance(c: pg.Client, tenantId: string, seed: number, plan: FeePlan, cashierEmail: string, accountantEmail: string) {
+  if ((await c.query(`SELECT 1 FROM fee_types WHERE tenant_id = $1`, [tenantId])).rowCount) return { skipped: true };
+  const rand = rng(seed);
+  const uid = async (email: string) => (await c.query(`SELECT id FROM users WHERE email = $1`, [email])).rows[0].id as string;
+  const cashier = await uid(cashierEmail);
+  const accountant = await uid(accountantEmail);
+  const base: Currency = (await c.query(`SELECT base_currency FROM tenants WHERE id = $1`, [tenantId])).rows[0].base_currency;
+  const today: string = (await c.query(`SELECT to_char((now() AT TIME ZONE 'Africa/Kinshasa')::date, 'YYYY-MM-DD') AS d`)).rows[0].d;
+  const day = (n: number) => { const d = new Date(`${today}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+  const year = (await c.query(`SELECT id, starts_on FROM academic_years WHERE tenant_id = $1 AND is_current`, [tenantId])).rows[0];
+  const Y = Number(year.starts_on.slice(0, 4));
+
+  // Taux : un relevé tous les 3 jours sur 66 jours, plus celui du jour.
+  const rates: { id: string; date: string; rate: string }[] = [];
+  for (let n = 66; n >= 0; n -= 3) {
+    const rate = (2790 + (66 - n) * 0.9 + Math.floor(rand() * 8)).toFixed(2);
+    const id = (await c.query(
+      `INSERT INTO exchange_rates(tenant_id, rate_date, rate, source, created_by, created_at) VALUES ($1, $2, $3, 'Banque centrale du Congo', $4, $2::date + time '08:15')
+       RETURNING id`, [tenantId, day(n), rate, accountant],
+    )).rows[0].id;
+    rates.push({ id, date: day(n), rate });
+  }
+  const rateOn = (d: string) => [...rates].reverse().find((r) => r.date <= d)!;
+
+  const types: Record<string, string> = {};
+  for (const [i, [code, name]] of SUGGESTED_FEE_TYPES.entries()) {
+    types[code] = (await c.query(`INSERT INTO fee_types(tenant_id, code, name, sort_order) VALUES ($1, $2, $3, $4) RETURNING id`, [tenantId, code, name, (i + 1) * 10])).rows[0].id;
+  }
+  const levels = (await c.query(
+    `SELECT l.id, l.code, l.cycle FROM levels l WHERE l.tenant_id = $1
+        AND EXISTS (SELECT 1 FROM classes cl WHERE cl.level_id = l.id AND cl.academic_year_id = $2) ORDER BY l.sort_order`,
+    [tenantId, year.id])).rows;
+  const sched = async (type: string, label: string, [amount, ccy]: [string, Currency], due: string, levelId: string | null = null) => {
+    await c.query(
+      `INSERT INTO fee_schedules(tenant_id, academic_year_id, fee_type_id, level_id, label, amount, currency, due_date, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, [tenantId, year.id, types[type], levelId, label, amount, ccy, due, accountant],
+    );
+  };
+  await sched('INSCR', 'Frais d\'inscription', plan.inscr, `${Y}-09-15`);
+  for (const l of levels) {
+    const m = plan.minerval[l.cycle];
+    if (!m) continue;
+    await sched('MINERVAL', 'Minerval 1er trimestre', m, `${Y}-10-15`, l.id);
+    await sched('MINERVAL', 'Minerval 2e trimestre', m, `${Y + 1}-01-15`, l.id);
+    await sched('MINERVAL', 'Minerval 3e trimestre', m, `${Y + 1}-04-15`, l.id);
+  }
+  await sched('BULLETIN', 'Bulletin et carte d\'élève', plan.bulletin, `${Y}-12-20`);
+  await c.query(`SELECT set_config('app.tenant_id', $1, true)`, [tenantId]);
+  const charges = (await c.query(
+    `INSERT INTO student_charges(tenant_id, student_id, enrollment_id, academic_year_id, fee_schedule_id, fee_type_id, label, amount, currency, due_date, created_by, created_at)
+     SELECT e.tenant_id, e.student_id, e.id, e.academic_year_id, fs.id, fs.fee_type_id, fs.label, fs.amount, fs.currency, fs.due_date, $3, e.enrolled_on
+       FROM enrollments e JOIN classes cl ON cl.id = e.class_id
+       JOIN fee_schedules fs ON fs.academic_year_id = e.academic_year_id AND (fs.level_id IS NULL OR fs.level_id = cl.level_id)
+      WHERE e.tenant_id = $1 AND e.academic_year_id = $2 AND e.status = 'active'
+     RETURNING id, student_id, fee_type_id, label, amount::text AS amount, currency, due_date`,
+    [tenantId, year.id, accountant],
+  )).rows as { id: string; student_id: string; label: string; amount: string; currency: Currency; due_date: string }[];
+
+  // Paiements prévus (un frais par paiement), puis numérotés dans l'ordre chronologique.
+  type Planned = { studentId: string; chargeId: string; paidOn: string; ccy: Currency; amountCents: bigint; appliedCents: bigint; method: string };
+  const planned: Planned[] = [];
+  const byStudent = new Map<string, typeof charges>();
+  for (const ch of charges) byStudent.set(ch.student_id, [...(byStudent.get(ch.student_id) ?? []), ch]);
+  const methods = ['cash', 'cash', 'cash', 'mobile_money', 'mobile_money', 'bank_transfer'];
+  for (const list of byStudent.values()) {
+    let offset = 25 + Math.floor(rand() * 30); // premier versement il y a 25 à 54 jours, puis dans l'ordre
+    for (const ch of list.sort((a, b) => a.due_date.localeCompare(b.due_date))) {
+      if (ch.due_date > day(-40)) continue; // pas d'avance sur les échéances lointaines
+      const r = rand();
+      const share = ch.label.startsWith('Minerval') ? (r < 0.62 ? 1 : r < 0.8 ? 0.5 : 0) : (r < 0.85 ? 1 : 0);
+      if (!share) break; // les familles paient dans l'ordre des échéances
+      const paidOn = day(offset);
+      offset = Math.max(0, offset - Math.floor(rand() * 14));
+      const applied = share === 1 ? toCents(ch.amount) : toCents(ch.amount) / 2n;
+      const payCcy: Currency = rand() < 0.3 ? (ch.currency === 'USD' ? 'CDF' : 'USD') : ch.currency;
+      const micro = toMicro(rateOn(paidOn).rate);
+      // Montant reçu dans la devise du paiement ; le frais reçoit exactement « applied ».
+      const amountCents = convert(applied, ch.currency, payCcy, micro);
+      planned.push({ studentId: ch.student_id, chargeId: ch.id, paidOn, ccy: payCcy, amountCents, appliedCents: applied, method: methods[Math.floor(rand() * methods.length)] });
+      if (share < 1) break;
+    }
+  }
+  planned.sort((a, b) => a.paidOn.localeCompare(b.paidOn));
+  const ids: string[] = [];
+  for (const p of planned) {
+    const chCcy = charges.find((x) => x.id === p.chargeId)!.currency;
+    const needFx = p.ccy !== base || p.ccy !== chCcy;
+    const rate = rateOn(p.paidOn);
+    const amountRef = convert(p.amountCents, p.ccy, base, needFx ? toMicro(rate.rate) : null);
+    const n = (await c.query(`SELECT app_next_counter($1) AS n`, [`receipt:${p.paidOn.slice(0, 4)}`])).rows[0].n;
+    const id = (await c.query(
+      `INSERT INTO payments(tenant_id, receipt_no, student_id, paid_on, amount, currency, method, reference, reference_currency, amount_reference,
+                            fx_usd_cdf, fx_rate_id, fx_rate_date, fx_rate_source, verify_token, print_count, created_by, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 1, $16, $4::date + time '09:00' + ($17 || ' minutes')::interval)
+       RETURNING id`,
+      [tenantId, `${p.paidOn.slice(0, 4)}-${String(n).padStart(6, '0')}`, p.studentId, p.paidOn, fromCents(p.amountCents), p.ccy, p.method,
+       p.method === 'cash' ? null : `TX${Math.floor(100000 + rand() * 899999)}`, base, fromCents(amountRef),
+       needFx ? rate.rate : null, needFx ? rate.id : null, needFx ? rate.date : null, needFx ? 'Banque centrale du Congo' : null,
+       randomBytes(18).toString('base64url'), cashier, String(Math.floor(rand() * 420))],
+    )).rows[0].id;
+    await c.query(`INSERT INTO payment_allocations(tenant_id, payment_id, charge_id, amount, applied_amount) VALUES ($1, $2, $3, $4, $5)`,
+      [tenantId, id, p.chargeId, fromCents(p.amountCents), fromCents(p.appliedCents)]);
+    ids.push(id);
+  }
+  // Un paiement annulé (par le comptable, motif), une réduction accordée.
+  if (ids.length > 3) {
+    await c.query(`UPDATE payments SET status = 'cancelled', cancel_reason = 'Erreur d''élève : paiement ressaisi sur la bonne fiche', cancelled_by = $2, cancelled_at = created_at + interval '20 minutes' WHERE id = $1`,
+      [ids[3], accountant]);
+  }
+  const paidCharges = new Set(planned.map((p) => p.chargeId));
+  const open = charges.find((ch) => ch.label.startsWith('Minerval 2e') && !paidCharges.has(ch.id));
+  if (open) {
+    await c.query(`INSERT INTO charge_reductions(tenant_id, charge_id, amount, reason, created_by) VALUES ($1, $2, $3, 'Fratrie : 3e enfant inscrit', $4)`,
+      [tenantId, open.id, fromCents(toCents(open.amount) / 4n), accountant]);
+  }
+  return { rates: rates.length, charges: charges.length, payments: ids.length };
+}
+
 const client = new pg.Client({ connectionString: url });
 await client.connect();
 const pw = await hashPassword(DEMO_PASSWORD);
@@ -214,8 +341,17 @@ try {
     const acad = s.slug === 'les-batisseurs'
       ? await seedAcademics(client, t.id, 2026, ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'], 12)
       : await seedAcademics(client, t.id, 7331, ['M3', 'P1', 'P2', 'P3'], 10);
+    const fin = s.slug === 'les-batisseurs'
+      ? await seedFinance(client, t.id, 4242, {
+        inscr: ['25', 'USD'], bulletin: ['15000', 'CDF'],
+        minerval: { maternelle: ['60', 'USD'], primaire: ['80', 'USD'] },
+      }, 'caissier@batisseurs.demo', 'comptable@batisseurs.demo')
+      : await seedFinance(client, t.id, 1717, {
+        inscr: ['15', 'USD'], bulletin: ['12000', 'CDF'],
+        minerval: { maternelle: ['150000', 'CDF'], primaire: ['180000', 'CDF'] },
+      }, 'comptable@colombe.demo', 'directeur@colombe.demo');
     await client.query(
-      `INSERT INTO audit_log(tenant_id, scope, action, details) VALUES ($1, 'system', 'demo.seeded', $2)`, [t.id, JSON.stringify(acad)],
+      `INSERT INTO audit_log(tenant_id, scope, action, details) VALUES ($1, 'system', 'demo.seeded', $2)`, [t.id, JSON.stringify({ ...acad, ...fin })],
     );
   }
   await client.query('COMMIT');
