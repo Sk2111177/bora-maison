@@ -3,17 +3,12 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import type { RequestContext } from '../common/context.js';
 import { Ctx, RequirePermission, TenantScope } from '../common/decorators.js';
-import { parse, zEmail, zOptText, zUuid } from '../common/validation.js';
+import { parse, zDate, zEmail, zOptText, zUuid } from '../common/validation.js';
 import { ClassesService } from './classes.service.js';
 import { EnrollmentsService } from './enrollments.service.js';
 import { StudentsService } from './students.service.js';
 import { YearsService } from './years.service.js';
 
-/** Date calendaire réelle (refuse 2030-02-30), bornée à des années plausibles. */
-const zDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date AAAA-MM-JJ').refine((d) => {
-  const t = new Date(`${d}T00:00:00Z`);
-  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d && d >= '1900-01-01' && d <= '2200-12-31';
-}, 'Date invalide');
 const Reason = z.object({ reason: z.string().trim().min(3).max(1000) }).strict();
 
 const YearSchema = z.object({

@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { applySchedules } from '../finance/fees.service.js';
 import { audit } from '../common/audit.js';
 import { dbCtx, type RequestContext } from '../common/context.js';
 import { DbService, type DbClient } from '../db/db.service.js';
@@ -61,7 +62,9 @@ export async function enrollInTx(c: DbClient, ctx: RequestContext, input: Enroll
     action: 'school.enrollment.created', entityType: 'enrollment', entityId: e.id,
     details: { student_id: input.studentId, class_id: cls.id, academic_year_id: cls.academic_year_id, kind: e.kind },
   });
-  return { enrollment: e, replayed: false };
+  // Frais dus de l'année (tarifs actifs du niveau / de la section), dans la même transaction.
+  const chargesCreated = await applySchedules(c, ctx.userId, { enrollmentId: e.id });
+  return { enrollment: e, replayed: false, chargesCreated };
 }
 
 @Injectable()

@@ -9,6 +9,10 @@ import { YearsService } from './academics/years.service.js';
 import { AccessGuard } from './auth/access.guard.js';
 import { AuthController } from './auth/auth.controller.js';
 import { AuthService } from './auth/auth.service.js';
+import { FeesService } from './finance/fees.service.js';
+import { FinanceController, PublicReceiptController } from './finance/finance.controller.js';
+import { PaymentsService } from './finance/payments.service.js';
+import { RatesService } from './finance/rates.service.js';
 import { AllErrorsFilter } from './common/errors.filter.js';
 import { DbService } from './db/db.service.js';
 import { HealthController } from './health.controller.js';
@@ -26,7 +30,8 @@ export class AppModule {
   static forRoot(config: AppConfig): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController, AuthController, SchoolController, PlatformController, AcademicsController],
+      controllers: [HealthController, AuthController, SchoolController, PlatformController, AcademicsController,
+        FinanceController, PublicReceiptController],
       providers: [
         { provide: CONFIG, useValue: config },
         DbService,
@@ -37,6 +42,9 @@ export class AppModule {
         ClassesService,
         StudentsService,
         EnrollmentsService,
+        RatesService,
+        FeesService,
+        PaymentsService,
         { provide: APP_GUARD, useClass: AccessGuard },
         { provide: APP_FILTER, useClass: AllErrorsFilter },
       ],

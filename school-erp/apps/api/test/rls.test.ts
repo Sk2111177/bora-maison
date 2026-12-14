@@ -301,3 +301,80 @@ describe('RLS — Phase 2 : années, classes, élèves, inscriptions', () => {
     assert.equal(String(nb), '1');
   });
 });
+
+describe('RLS — Phase 3 : taux, frais, paiements', () => {
+  const p3: Record<string, string> = {};
+
+  before(async () => {
+    const c = ownerClient();
+    await c.connect();
+    try {
+    for (const s of ['a', 'b']) {
+      const t = ids[`t${s}`];
+      const st = (await c.query(`SELECT id FROM students WHERE tenant_id = $1 LIMIT 1`, [t])).rows[0].id;
+      p3[`s${s}`] = st;
+      p3[`r${s}`] = (await c.query(`INSERT INTO exchange_rates(tenant_id, rate_date, rate, source, created_by) VALUES ($1, '2025-10-01', 2800, 'BCC', $2) RETURNING id`, [t, ids[`u${s}`]])).rows[0].id;
+      p3[`ft${s}`] = (await c.query(`INSERT INTO fee_types(tenant_id, code, name) VALUES ($1, 'MINERVAL', 'Minerval') RETURNING id`, [t])).rows[0].id;
+      p3[`ch${s}`] = (await c.query(`INSERT INTO student_charges(tenant_id, student_id, fee_type_id, label, amount, currency) VALUES ($1, $2, $3, 'Minerval', 100, 'USD') RETURNING id`, [t, st, p3[`ft${s}`]])).rows[0].id;
+      p3[`p${s}`] = (await c.query(
+        `INSERT INTO payments(tenant_id, receipt_no, student_id, paid_on, amount, currency, method, reference_currency, amount_reference, verify_token, created_by)
+         VALUES ($1, '2025-000001', $2, '2025-10-01', 40, 'USD', 'cash', 'USD', 40, $3, $4) RETURNING id`,
+        [t, st, `token-${s}-xxxxxxxxxxxxxxxxxxxx`, ids[`u${s}`]])).rows[0].id;
+      await c.query(`INSERT INTO payment_allocations(tenant_id, payment_id, charge_id, amount, applied_amount) VALUES ($1, $2, $3, 40, 40)`, [t, p3[`p${s}`], p3[`ch${s}`]]);
+    }
+    } finally {
+      await c.end();
+    }
+  });
+
+  const TABLES = ['exchange_rates', 'fee_types', 'student_charges', 'payments', 'payment_allocations', 'charge_balances'];
+
+  test('chaque école ne voit que ses taux, frais et paiements (vue des soldes comprise)', async () => {
+    await asApp({}, async (c) => {
+      for (const t of TABLES) assert.equal((await c.query(`SELECT count(*)::int AS n FROM ${t}`)).rows[0].n, 0, `${t} visible without context`);
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      for (const t of TABLES) {
+        assert.equal((await c.query(`SELECT count(*)::int AS n FROM ${t} WHERE tenant_id = $1`, [ids.tb])).rows[0].n, 0, `${t}: rows of B leaked`);
+        assert.ok((await c.query(`SELECT count(*)::int AS n FROM ${t}`)).rows[0].n > 0, `${t}: own rows hidden`);
+      }
+      assert.equal((await c.query(`SELECT balance::text AS b FROM charge_balances WHERE charge_id = $1`, [p3.cha])).rows[0].b, '60.00');
+    });
+  });
+
+  test('impossible d\'encaisser sur un élève ou un frais d\'une autre école', async () => {
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('42501', c.query(
+        `INSERT INTO payments(tenant_id, receipt_no, student_id, paid_on, amount, currency, method, reference_currency, amount_reference, verify_token, created_by)
+         VALUES ($1, '2025-000009', $2, '2025-10-01', 1, 'USD', 'cash', 'USD', 1, 'zzzzzzzzzzzzzzzzzzzzzzzz', $3)`, [ids.tb, p3.sb, ids.ua]));
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('23503', c.query(
+        `INSERT INTO payment_allocations(tenant_id, payment_id, charge_id, amount, applied_amount) VALUES ($1, $2, $3, 1, 1)`, [ids.ta, p3.pa, p3.chb]));
+    });
+  });
+
+  test('aucune suppression possible ; un paiement ne se modifie pas', async () => {
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      for (const t of ['exchange_rates', 'student_charges', 'payments', 'payment_allocations', 'charge_reductions', 'fee_schedules', 'fee_types']) {
+        await c.query('SAVEPOINT s');
+        await expectPgError('42501', c.query(`DELETE FROM ${t}`));
+        await c.query('ROLLBACK TO SAVEPOINT s');
+      }
+      await expectPgError('42501', c.query(`UPDATE payments SET amount = 1 WHERE id = $1`, [p3.pa]));
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('42501', c.query(`UPDATE exchange_rates SET rate = 1 WHERE id = $1`, [p3.ra]));
+    });
+  });
+
+  test('vérification publique : par jeton uniquement, sans contexte d\'école', async () => {
+    await asApp({ scope: 'public' }, async (c) => {
+      assert.equal((await c.query(`SELECT count(*)::int AS n FROM payments`)).rows[0].n, 0);
+      const r = (await c.query(`SELECT * FROM public_verify_receipt('token-b-xxxxxxxxxxxxxxxxxxxx')`)).rows;
+      assert.equal(r.length, 1);
+      assert.equal(r[0].student, 'E. Test');
+      assert.equal((await c.query(`SELECT * FROM public_verify_receipt('token')`)).rows.length, 0);
+    });
+  });
+});
