@@ -4,10 +4,14 @@
 
 ## Français
 
-**HVN GESTION ne collecte aucune donnée personnelle.**
+**HVN GESTION n'utilise vos données que pour vous les rendre, sur vos appareils.**
 
-- Toutes les informations saisies (revenus, dépenses, épargne, dons, comptes Mobile Money, dettes, tâches,
-  visites, personnes) sont enregistrées **uniquement sur votre téléphone**.
+- **Compte en ligne** : votre e-mail (ou numéro) et vos données (revenus, dépenses, épargne, dons, comptes
+  Mobile Money, dettes, ventes, tâches, visites…) sont enregistrés dans **votre compte**, hébergé par
+  **Google Firebase**, et sur vos appareils. Des règles de sécurité garantissent que **vous seul** pouvez y accéder.
+  Le mot de passe est géré par Firebase Authentication et n'est jamais visible par l'éditeur.
+- Aucune donnée n'est vendue, partagée ou utilisée pour de la publicité.
+- **Suppression** : écrivez-nous (adresse sur la fiche Google Play) pour supprimer votre compte et vos données en ligne.
 - **Internet** n'est utilisé que pour : (1) afficher les graphiques et l'analyse technique **TradingView**
   (section Trading Premium) — ces pages sont chargées depuis tradingview.com, soumis à sa propre politique de
   confidentialité ; (2) récupérer le **taux officiel du dollar** sur open.er-api.com, si vous le demandez.
@@ -25,10 +29,14 @@
 
 ## English
 
-**HVN GESTION does not collect any personal data.**
+**HVN GESTION only uses your data to give it back to you, on your devices.**
 
-- Everything you enter (income, expenses, savings, donations, Mobile Money accounts, debts, tasks, visits,
-  people) is stored **only on your phone**.
+- **Online account**: your e-mail (or number) and your data (income, expenses, savings, donations, Mobile Money
+  accounts, debts, sales, tasks, visits…) are stored in **your account**, hosted by **Google Firebase**, and on your
+  devices. Security rules ensure that **only you** can access them. Passwords are handled by Firebase
+  Authentication and are never visible to the developer.
+- No data is sold, shared or used for advertising.
+- **Deletion**: contact us (address on the Google Play listing) to delete your account and online data.
 - **Internet** is only used to (1) display **TradingView** charts and technical analysis (Premium Trading
   section), loaded from tradingview.com under its own privacy policy, and (2) fetch the **official dollar rate**
   from open.er-api.com when you ask. None of your personal or financial data is sent. No account, no ads, no tracking.

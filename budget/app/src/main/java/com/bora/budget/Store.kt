@@ -207,6 +207,7 @@ object Store {
     val bizMoves = mutableListOf<BizMove>()
 
     // Compte utilisateur (sur le téléphone)
+    var profileName = ""   // nom affiché (compte en ligne)
     var accLogin = ""      // e-mail ou numéro de téléphone
     var accName = ""
     var accSalt = ""
@@ -439,6 +440,7 @@ object Store {
     fun save() {
         prefs.edit().putString("data", toJson().toString()).apply()
         appCtx?.let { Reminders.scheduleAll(it) }
+        Sync.changed()
     }
 
     fun toJson(): JSONObject {
@@ -449,6 +451,7 @@ object Store {
         o.put("rateDate", rateDate?.toEpochDay() ?: -1L)
         o.put("theme", theme)
         o.put("lang", lang)
+        if (profileName.isNotEmpty()) o.put("profile", JSONObject().put("name", profileName))
         if (hasAccount) o.put("account", JSONObject().put("login", accLogin).put("name", accName).put("salt", accSalt)
             .put("hash", accHash).put("rsalt", accRecSalt).put("rhash", accRecHash))
         o.put("biz", JSONObject().put("name", bizName).put("cash", bizInitialCash)
@@ -550,6 +553,7 @@ object Store {
         rateDate = o.optLong("rateDate", -1L).takeIf { it >= 0 }?.let { LocalDate.ofEpochDay(it) }
         theme = o.optString("theme", "or")
         lang = o.optString("lang", lang)
+        profileName = o.optJSONObject("profile")?.optString("name", "") ?: ""
         o.optJSONObject("account")?.let { a ->
             accLogin = a.optString("login"); accName = a.optString("name"); accSalt = a.optString("salt")
             accHash = a.optString("hash"); accRecSalt = a.optString("rsalt"); accRecHash = a.optString("rhash")

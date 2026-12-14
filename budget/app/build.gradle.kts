@@ -11,8 +11,8 @@ android {
         applicationId = "com.bora.budget"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "6.0"
+        versionCode = 7
+        versionName = "7.0"
         // Clé secrète des codes Premium : vient du secret GitHub HVN_PREMIUM_SECRET, jamais écrite dans le dépôt.
         val premiumSecret = (System.getenv("HVN_PREMIUM_SECRET") ?: "").replace("\"", "").replace("\\", "")
         buildConfigField("String", "PREMIUM_SECRET", "\"$premiumSecret\"")

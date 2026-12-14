@@ -210,7 +210,52 @@ class MainActivity : AppCompatActivity() {
 
         pendingShare = intent
         // Connexion : créer un compte la première fois, puis se connecter si on s'est déconnecté
-        if (!Store.hasAccount || !Store.loggedIn) showAuth() else startApp()
+        Sync.activity = this
+        when {
+            Cloud.enabled -> if (Cloud.signedIn) { startApp(); Sync.start() } else showCloudAuth()
+            !Store.hasAccount || !Store.loggedIn -> showAuth()
+            else -> startApp()
+        }
+    }
+
+    override fun onDestroy() {
+        if (Sync.activity === this) Sync.activity = null
+        super.onDestroy()
+    }
+
+    /** Applique les marges des barres système à un écran plein (connexion). */
+    fun wrapInsets(v: View): View {
+        ViewCompat.setOnApplyWindowInsetsListener(v) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+        return v
+    }
+
+    /** Connexion en ligne : après succès, on récupère les données puis on ouvre l'appli. */
+    private fun showCloudAuth() {
+        authShowing = true
+        setContentView(wrapInsets(cloudAuthScreen { created ->
+            authShowing = false
+            unlocked = true
+            setContentView(mainRoot)
+            refresh()
+            Sync.start {
+                // Bienvenue seulement pour un compte vraiment nouveau
+                if (created && !Store.onboarded && Store.transactions.isEmpty()) Dialogs.welcome(this)
+                else Store.onboarded = true
+                handleShare(pendingShare); pendingShare = null
+            }
+        }))
+    }
+
+    /** Petit indicateur de synchronisation sous le titre. */
+    fun showSyncStatus() {
+        if (!Cloud.signedIn || authShowing) return
+        val icon = when (Sync.status) { "ok" -> "☁️✓"; "pending" -> "☁️…"; "syncing" -> "☁️⟳"; "offline" -> "☁️✕"; "error" -> "☁️!"; else -> "☁️" }
+        toolbar.subtitle = icon + "  " + Sync.statusText()
+        toolbar.setSubtitleTextColor(C.MUTED)
     }
 
     /** Après la connexion : premier lancement (langue, monnaie…), puis SMS partagé éventuel. */
@@ -265,6 +310,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         // Ajoute automatiquement le loyer, le forfait, le salaire… arrivés à échéance
+        if (Cloud.signedIn && !authShowing) Sync.start()
         val created = Store.applyRecurring()
         if (created.isNotEmpty()) {
             refresh()
@@ -326,7 +372,7 @@ class MainActivity : AppCompatActivity() {
             M_SETTINGS -> Dialogs.settings(this)
             M_SMS -> Dialogs.smsImport(this, null)
             M_LANG -> Dialogs.language(this)
-            M_PROFILE -> accountDialog()
+            M_PROFILE -> if (Cloud.signedIn) cloudAccountDialog() else accountDialog()
             M_PIN -> Dialogs.pin(this)
             M_COLORS -> Dialogs.colors(this)
             else -> { page = id; refresh() }
@@ -386,6 +432,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         toolbar.title = title
+        showSyncStatus()
         if (page != null) toolbar.setNavigationIcon(androidx.appcompat.R.drawable.abc_ic_ab_back_material)
         else toolbar.navigationIcon = null
         toolbar.menu.findItem(M_SEARCH)?.isVisible = page != M_SEARCH

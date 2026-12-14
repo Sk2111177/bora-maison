@@ -38,13 +38,82 @@ const App = {
     app.replaceChildren(
       h('header', { class: 'top' },
         r.back ? h('button', { class: 'icon-btn', 'aria-label': T('Retour'), onclick: () => history.length > 1 ? history.back() : App.go('more') }, '←') : null,
-        h('h1', null, r.title())),
+        h('h1', null, r.title()),
+        Cloud.signedIn ? h('button', { id: 'sync-dot', class: 'sync-dot', onclick: () => App.syncInfo() }) : null),
       h('main', { class: 'page' }, Pages[st.route]()),
       fab ? h('button', { class: 'fab', onclick: fab[1] }, '+ ' + T(fab[0])) : null,
       h('nav', { class: 'tabs' }, [['home', '🏠', 'Accueil'], ['ops', '🧾', 'Opérations'], ['biz', '🔥', 'Entreprise'], ['charts', '📊', 'Graphiques'], ['more', '☰', 'Plus']]
         .map(([k, i, l]) => h('button', { class: 'tab' + ((r.tab || 'more') === k ? ' on' : ''), 'aria-current': (r.tab || 'more') === k ? 'page' : null, onclick: () => App.go(k) },
           h('span', { class: 'tab-i' }, i), h('span', null, T(l))))));
     window.scrollTo(0, keep);
+    const dot = document.getElementById('sync-dot'); if (dot) Sync.paint(dot);
+  },
+
+  syncInfo() {
+    const s = Cloud.session;
+    UI.sheet({ title: T('☁️ Compte en ligne'), body: h('div', null,
+      h('p', null, h('b', null, S.d.profile && S.d.profile.name ? S.d.profile.name : ''), h('br'), Cloud.displayLogin(s.email)),
+      h('p', null, { ok: T('Synchronisé'), pending: T('Envoi en attente'), syncing: T('Synchronisation…'),
+        offline: T("Hors ligne : envoi dès le retour d'internet"), error: T('Problème de synchronisation'), idle: '' }[Sync.status] +
+        (Sync.lastOk ? ' · ' + new Date(Sync.lastOk).toLocaleTimeString(F.loc(), { hour: '2-digit', minute: '2-digit' }) : '')),
+      h('p', { class: 'muted small' }, T('Vos données sont enregistrées dans votre compte en ligne et sur ce téléphone. Connectez-vous avec le même e-mail ou numéro sur un autre appareil pour les retrouver.'))),
+    buttons: [{ label: T('Fermer') }, { label: T('Synchroniser maintenant'), kind: 'primary', onClick: () => { Sync.start(); } }] });
+  },
+
+  // ------------------------------------------------------------ Connexion en ligne (Firebase)
+  cloudAuthView(mode) {
+    mode = mode || (S.d.account && S.d.account.hash ? 'create' : 'login');
+    const creating = mode === 'create';
+    const old = S.d.account || {};
+    const name = UI.input(S.d.profile && S.d.profile.name || old.name || '', { placeholder: T('Votre nom'), autocomplete: 'name' });
+    const login = UI.input(old.login || '', { placeholder: T('E-mail ou numéro de téléphone'), autocomplete: 'username', inputmode: 'email' });
+    const pass = UI.input('', { type: 'password', placeholder: T('Mot de passe (6 caractères minimum)'), autocomplete: creating ? 'new-password' : 'current-password' });
+    const pass2 = UI.input('', { type: 'password', placeholder: T('Confirmer le mot de passe'), autocomplete: 'new-password' });
+    const btn = h('button', { class: 'btn primary', type: 'submit' }, creating ? T('Créer mon compte') : T('Se connecter'));
+    const go = async e => {
+      e.preventDefault();
+      if (creating && !name.value.trim()) return UI.err(name, T('Entrez votre nom'));
+      if (!Auth.isValid(login.value)) return UI.err(login, T('E-mail ou numéro invalide'));
+      if (pass.value.length < 6) return UI.err(pass, T('6 caractères minimum'));
+      if (creating && pass.value !== pass2.value) return UI.err(pass2, T('Les mots de passe ne correspondent pas'));
+      btn.disabled = true; btn.textContent = T('Connexion…');
+      try {
+        if (creating) { await Cloud.signUp(login.value, pass.value); S.d.profile = { name: name.value.trim() }; }
+        else await Cloud.signIn(login.value, pass.value);
+        try { localStorage.removeItem(SYNC_KEY); } catch (x) { /* */ }
+        if (creating) S.save();
+        App.start(true);
+        await Sync.start();
+        // Bienvenue seulement pour un compte vraiment nouveau (rien en ligne, rien sur ce téléphone)
+        if (!S.d.onboarded && !S.d.transactions.length) App.welcome();
+      } catch (x) {
+        btn.disabled = false; btn.textContent = creating ? T('Créer mon compte') : T('Se connecter');
+        UI.toast(Cloud.errorText(x.message));
+      }
+    };
+    const form = h('form', { class: 'card auth', onsubmit: go },
+      UI.chips([{ value: 'login', label: T('Se connecter') }, { value: 'create', label: T('Créer un compte') }], mode, v => App.cloudAuthView(v)),
+      h('h2', null, creating ? T('👋 Créer mon compte') : T('👋 Se connecter')),
+      h('p', { class: 'muted' }, creating ? T("Votre compte en ligne garde vos données à l'abri et vous permet de les retrouver sur tous vos appareils.")
+        : T('Connectez-vous avec votre e-mail ou numéro de téléphone.')),
+      old.hash && creating ? h('p', { class: 'gold small' }, T('Nouveau : les comptes sont maintenant en ligne. Créez-le une fois (même e-mail ou numéro) : vos données de ce téléphone y seront envoyées.')) : null,
+      creating ? name : null, login, pass, creating ? pass2 : null, btn,
+      creating ? null : h('button', { class: 'link', type: 'button', onclick: () => App.cloudForgot(login.value) }, T('Mot de passe oublié ?')),
+      creating ? h('p', { class: 'hint' }, T('Avec un numéro de téléphone, le mot de passe ne pourra pas être réinitialisé par e-mail : préférez votre e-mail si vous en avez un.')) : null);
+    document.getElementById('app').replaceChildren(h('main', { class: 'page auth-page' },
+      h('div', { class: 'brand' }, h('img', { src: 'icons/icon-192.png', alt: '', width: 72, height: 72 }), h('h1', null, 'HVN GESTION'),
+        h('p', { class: 'muted' }, T('Budget · Mobile Money · Entreprise · Trading'))), form));
+  },
+
+  cloudForgot(prefill) {
+    const email = UI.input(prefill && prefill.includes('@') ? prefill : '', { placeholder: T('Votre e-mail'), inputmode: 'email' });
+    UI.sheet({ title: T('Mot de passe oublié'), body: h('div', null, h('p', { class: 'muted' }, T('Vous allez recevoir un e-mail avec un lien pour choisir un nouveau mot de passe.')), email,
+      h('p', { class: 'hint' }, T("Compte créé avec un numéro de téléphone : la réinitialisation par e-mail n'est pas possible."))),
+    buttons: [{ label: T('Annuler') }, { label: T('Envoyer le lien'), kind: 'primary', onClick: async () => {
+      if (!email.value.includes('@')) return UI.err(email, T('E-mail ou numéro invalide'));
+      try { await Cloud.resetPassword(email.value); UI.toast(T('📧 E-mail envoyé. Pensez à regarder dans les spams.')); }
+      catch (x) { UI.toast(Cloud.errorText(x.message)); return false; }
+    } }] });
   },
 
   // ------------------------------------------------------------ Connexion
@@ -95,6 +164,17 @@ const App = {
   },
 
   changePassword() {
+    if (Cloud.signedIn) {
+      const p1 = UI.input('', { type: 'password', placeholder: T('Nouveau mot de passe') });
+      const p2 = UI.input('', { type: 'password', placeholder: T('Confirmer le mot de passe') });
+      UI.sheet({ title: T('🔒 Changer le mot de passe'), body: h('div', null, p1, p2), buttons: [{ label: T('Annuler') }, { label: T('Enregistrer'), kind: 'primary', onClick: async () => {
+        if (p1.value.length < 6) return UI.err(p1, T('6 caractères minimum'));
+        if (p1.value !== p2.value) return UI.err(p2, T('Les mots de passe ne correspondent pas'));
+        try { await Cloud.changePassword(p1.value); UI.toast(T('✅ Nouveau mot de passe enregistré')); }
+        catch (x) { UI.toast(/CREDENTIAL_TOO_OLD|TOKEN_EXPIRED/.test(x.message) ? T('Par sécurité, déconnectez-vous puis reconnectez-vous avant de changer le mot de passe.') : Cloud.errorText(x.message)); return false; }
+      } }] });
+      return;
+    }
     const p0 = UI.input('', { type: 'password', placeholder: T('Mot de passe actuel') });
     const p1 = UI.input('', { type: 'password', placeholder: T('Nouveau mot de passe') });
     const p2 = UI.input('', { type: 'password', placeholder: T('Confirmer le mot de passe') });
@@ -123,13 +203,14 @@ const App = {
     } }] });
   },
 
-  start() {
+  start(noWelcome) {
     document.querySelectorAll('.backdrop').forEach(b => b.remove());
+    document.querySelectorAll('.toast').forEach(t => t.remove());
     const created = S.applyRecurring();
     App.state.route = (location.hash || '#home').slice(1);
     if (!App.ROUTES[App.state.route]) App.state.route = 'home';
     App.render();
-    if (!S.d.onboarded && !S.d.transactions.length) App.welcome();
+    if (!noWelcome && !S.d.onboarded && !S.d.transactions.length) App.welcome();
     else if (created.length) UI.toast(TF('🔁 {0} opération(s) automatique(s) ajoutée(s) : ', created.length) + [...new Set(created.map(t => T(t.c)))].join(', '));
   },
 
@@ -163,6 +244,7 @@ const App = {
       if (!o || !('transactions' in o)) { UI.toast(T('Ce fichier n\'est pas une sauvegarde HVN GESTION')); return; }
       UI.confirm(T('Toutes les données actuelles seront remplacées par celles du fichier.'), T('Restaurer'), () => {
         S.merge(o); S.d.onboarded = true; S.save(); App.applyTheme();
+        if (Cloud.enabled) { if (Cloud.session) { App.start(); UI.toast(T('✅ Données restaurées')); } else App.cloudAuthView('create'); return; }
         if (Auth.hasAccount && !Auth.loggedIn) { UI.toast(T('✅ Données restaurées') + ' — ' + T('Connectez-vous avec votre e-mail ou numéro de téléphone.')); App.authView(); return; }
         if (!Auth.hasAccount) { App.authView(); return; }
         App.start(); UI.toast(T('✅ Données restaurées'));
@@ -196,7 +278,7 @@ const App = {
 
 // ---------------------------------------------------------------- Démarrage
 window.addEventListener('hashchange', () => {
-  if (!Auth.loggedIn) return;
+  if (Cloud.enabled ? !Cloud.session : !Auth.loggedIn) return;
   App.state.route = location.hash.slice(1) || 'home';
   if (!App.ROUTES[App.state.route]) App.state.route = 'home';
   App.render();
@@ -207,6 +289,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const today = D.today();
   Object.assign(App.state, { month: D.ym(today), planDay: today, visitDay: today, visitMonth: D.ym(today) });
   App.applyTheme();
-  if (Auth.hasAccount && Auth.loggedIn) App.start(); else App.authView();
+  if (Cloud.enabled) { if (Cloud.session) { App.start(); Sync.start(); } else App.cloudAuthView(); }
+  else if (Auth.hasAccount && Auth.loggedIn) App.start(); else App.authView();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 });
