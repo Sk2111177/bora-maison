@@ -134,6 +134,52 @@ erDiagram
 Types : `currency_code` = `USD | CDF` ; `tenant_status` = `trial | active |
 past_due | suspended | expired | cancelled`.
 
+## Schéma de la base (Phase 2 — scolarité, migration `0003_academics.sql`)
+
+```mermaid
+erDiagram
+  academic_years ||--o{ classes : "contient"
+  levels ||--o{ classes : "niveau"
+  classes ||--o{ enrollments : "accueille"
+  academic_years ||--o{ enrollments : ""
+  students ||--o{ enrollments : "parcours"
+  enrollments ||--o{ enrollment_events : "historique"
+  students ||--o{ student_guardians : ""
+  guardians ||--o{ student_guardians : ""
+
+  academic_years { uuid id PK; text name UK; date starts_on; date ends_on; text status "planned|open|closed"; bool is_current }
+  levels { uuid id PK; text code UK; text name; text cycle; int sort_order }
+  classes { uuid id PK; uuid academic_year_id "FK composite"; uuid level_id "FK composite"; text name; int capacity; uuid homeroom_membership_id }
+  students { uuid id PK; text matricule UK; text last_name; text post_name; text first_name; char gender; date birth_date; text status; uuid client_ref UK }
+  guardians { uuid id PK; text full_name; text phone; uuid user_id "espace parent (phase 7)" }
+  student_guardians { uuid student_id; uuid guardian_id; text relationship; bool is_primary }
+  enrollments { uuid id PK; uuid student_id; uuid academic_year_id; uuid class_id "FK (class, année, école)"; text kind; text status; date enrolled_on; date left_on; text leave_reason; uuid client_ref UK }
+  enrollment_events { bigint id PK; uuid enrollment_id; text event; uuid from_class_id; uuid to_class_id; text reason }
+```
+
+Toutes ces tables ont `tenant_id`, la RLS `tenant_id = app_tenant_id()` et des
+clés étrangères composites incluant `tenant_id`. Règles garanties **par la base**
+(pas seulement par l'API) :
+
+| Règle | Mécanisme |
+|---|---|
+| Deux années d'une école ne se chevauchent pas | contrainte d'exclusion GiST sur `daterange` |
+| Une seule année en cours ; une année clôturée n'est pas « en cours » | index unique partiel + `CHECK` |
+| L'année d'une inscription est celle de sa classe | FK `(class_id, academic_year_id, tenant_id)` → `classes` |
+| Une seule inscription non annulée par élève et par année | index unique partiel `enrollments_one_per_year` |
+| Rien ne s'écrit dans une année clôturée (classes, inscriptions) | déclencheur `guard_closed_year` (→ 409 `YEAR_CLOSED`) |
+| Une inscription ne change ni d'élève ni d'année | déclencheurs |
+| Départ / annulation : motif obligatoire, date de départ ≥ date d'inscription | `CHECK` |
+| Historique des inscriptions non modifiable | déclencheur `append_only` sur `enrollment_events` |
+| Pas de suppression d'élève, de classe ni d'inscription | `DELETE` non accordé à `erp_app` |
+| Matricule séquentiel propre à chaque école | `tenant_counters` + `app_next_counter()` sous RLS |
+
+Concurrence et doubles soumissions : la classe est verrouillée (`SELECT … FOR
+UPDATE`) pendant une inscription, ce qui empêche de dépasser la capacité ; une
+`client_ref` (UUID généré par le navigateur pour chaque formulaire) associée à
+un verrou consultatif transactionnel garantit qu'un renvoi rejoue la première
+création au lieu d'en créer une seconde.
+
 ## Règles pour les phases suivantes
 
 Toute nouvelle table propre à une école doit :

@@ -1,4 +1,4 @@
-# Guide utilisateur — Phase 1
+# Guide utilisateur — Phases 1 et 2
 
 ## Se connecter
 
@@ -48,8 +48,63 @@ Dix rôles sont fournis : Propriétaire, Directeur, Comptable, Caissier,
 Secrétaire, Responsable pédagogique, Préfet des études, Enseignant,
 Responsable RH, Parent. Sélectionnez un rôle pour voir ou ajuster ses
 permissions (consulter, créer, modifier, valider, annuler, exporter), ou créez
-un rôle personnalisé. Les permissions des modules financiers, pédagogiques, etc.
-apparaîtront avec leurs phases.
+un rôle personnalisé. Les permissions des modules financiers, pédagogiques, etc. apparaîtront avec
+leurs phases.
+
+### Scolarité (Phase 2)
+
+**Qui fait quoi (rôles par défaut, ajustables)**
+
+| Rôle | Années / niveaux | Classes | Élèves | Inscriptions |
+|---|---|---|---|---|
+| Propriétaire, Directeur | gérer, clôturer | gérer | gérer, exporter | inscrire, changer de classe, départ, annuler |
+| Secrétaire | consulter | consulter | gérer, exporter | inscrire, changer de classe, départ, annuler |
+| Responsable pédagogique | consulter | gérer | consulter, exporter | changer de classe |
+| Préfet des études | consulter | modifier | consulter, exporter | changer de classe |
+| Comptable | consulter | consulter | consulter, exporter | consulter |
+| Caissier, Enseignant | consulter | consulter | consulter | consulter |
+| Responsable RH, Parent | — | — | — | — |
+
+**Mise en place d'une année (une fois par an)**
+1. *Années et niveaux* → *Nouvelle année* (ex. 2026-2027, du 01/09 au 02/07).
+   Deux années ne peuvent pas se chevaucher. La première année créée devient
+   « en cours » ; *Définir en cours* change l'année affichée par défaut.
+2. La première fois : *Charger les niveaux RDC* (M1–M3, P1–P6, EB7–EB8,
+   H1–H4), ou *Ajouter un niveau* pour vos propres niveaux.
+3. *Classes* → *Nouvelle classe* (niveau, nom, option, capacité, salle), ou
+   *Recopier les classes* depuis l'année précédente (sans les élèves).
+
+**Élèves**
+- *Élèves* → *Nouvel élève* : nom, postnom, prénom, sexe, naissance,
+  responsables et, si vous le souhaitez, classe. Le matricule est attribué
+  automatiquement (ex. 2026-00073).
+- *Rechercher* sur un responsable déjà enregistré permet de rattacher un frère
+  ou une sœur au même parent sans le ressaisir.
+- Si un élève de même nom (et même date de naissance) existe, l'application
+  vous le signale. Vérifiez la fiche proposée ; si ce n'est pas la même personne,
+  *créer quand même*.
+- Un double clic ou un renvoi après une coupure réseau ne crée pas de doublon.
+- Une fiche élève ne se supprime pas : changez son statut (inactif, transféré…).
+
+**Inscriptions**
+- Depuis la fiche d'un élève (*Inscrire*) ou depuis une classe (*Inscrire des
+  élèves* : élèves enregistrés non encore inscrits cette année).
+- *Réinscrire depuis une classe* : reprend la liste d'une classe de l'année
+  précédente ; décochez les redoublants et ceux qui partent.
+- Une classe complète refuse toute inscription supplémentaire, même si deux
+  personnes inscrivent en même temps.
+- *Changer de classe* (même année) et *Départ* exigent un motif. *Annuler*
+  sert à corriger une erreur de saisie. Rien n'est effacé : la fiche de l'élève
+  montre tout l'historique, avec dates et motifs.
+
+**Fin d'année**
+*Clôturer* (motif obligatoire) : les inscriptions en cours deviennent
+« terminées » et l'année est verrouillée (plus aucune modification des classes
+ni des inscriptions). Une *réouverture* exceptionnelle est possible, motivée et
+inscrite au journal d'audit.
+
+**Exports** : *Exporter (CSV)* (liste générale) et *Liste (CSV)* sur une
+classe, lisibles directement dans Excel.
 
 ### Journal d'audit
 Historique non modifiable de toutes les opérations : qui, quand, quoi, depuis

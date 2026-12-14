@@ -4,6 +4,10 @@ import { CONFIG, type AppConfig } from '../config.js';
 
 export type DbClient = pg.PoolClient;
 
+// Les dates SQL (type date, OID 1082) restent des chaînes AAAA-MM-JJ :
+// aucune conversion de fuseau horaire ne peut décaler une date de naissance.
+pg.types.setTypeParser(1082, (v) => v);
+
 /**
  * Contexte de sécurité d'une transaction. Il est posé par SET LOCAL
  * (set_config(..., true)) au début de CHAQUE transaction : il disparaît

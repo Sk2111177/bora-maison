@@ -1,6 +1,11 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { CONFIG, type AppConfig } from './config.js';
+import { AcademicsController } from './academics/academics.controller.js';
+import { ClassesService } from './academics/classes.service.js';
+import { EnrollmentsService } from './academics/enrollments.service.js';
+import { StudentsService } from './academics/students.service.js';
+import { YearsService } from './academics/years.service.js';
 import { AccessGuard } from './auth/access.guard.js';
 import { AuthController } from './auth/auth.controller.js';
 import { AuthService } from './auth/auth.service.js';
@@ -21,13 +26,17 @@ export class AppModule {
   static forRoot(config: AppConfig): DynamicModule {
     return {
       module: AppModule,
-      controllers: [HealthController, AuthController, SchoolController, PlatformController],
+      controllers: [HealthController, AuthController, SchoolController, PlatformController, AcademicsController],
       providers: [
         { provide: CONFIG, useValue: config },
         DbService,
         AuthService,
         SchoolService,
         PlatformService,
+        YearsService,
+        ClassesService,
+        StudentsService,
+        EnrollmentsService,
         { provide: APP_GUARD, useClass: AccessGuard },
         { provide: APP_FILTER, useClass: AllErrorsFilter },
       ],

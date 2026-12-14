@@ -23,8 +23,12 @@ export class AllErrorsFilter implements ExceptionFilter {
       return;
     }
 
-    const pgErr = exception as { code?: string; constraint?: string };
-    const mapped = pgErr && typeof pgErr.code === 'string' ? mapPg(pgErr.code) : null;
+    const pgErr = exception as { code?: string; constraint?: string; hint?: string };
+    const mapped = pgErr && typeof pgErr.code === 'string'
+      ? (pgErr.hint === 'YEAR_CLOSED'
+          ? { status: 409, code: 'YEAR_CLOSED', message: "L'année scolaire est clôturée" }
+          : mapPg(pgErr.code))
+      : null;
     if (mapped) {
       res.status(mapped.status).json({ statusCode: mapped.status, code: mapped.code, message: mapped.message, requestId });
       return;
@@ -41,6 +45,7 @@ function mapPg(code: string) {
     case '23505': return { status: 409, code: 'CONFLICT', message: 'Cet élément existe déjà' };
     case '23503': return { status: 400, code: 'INVALID_REFERENCE', message: 'Référence invalide' };
     case '23514': return { status: 400, code: 'CONSTRAINT_VIOLATION', message: 'Valeur non conforme' };
+    case '23P01': return { status: 409, code: 'OVERLAP', message: 'Chevauchement avec un élément existant' };
     case '22P02': return { status: 400, code: 'INVALID_INPUT', message: 'Format invalide' };
     default: return null;
   }

@@ -22,6 +22,9 @@ export default function SchoolLayout({ children }: { children: ReactNode }) {
   const base = `/ecole/${tenantId}`;
   const nav = [
     { href: base, label: 'Tableau de bord' },
+    can('school.students.read') && { href: `${base}/eleves`, label: 'Élèves' },
+    can('school.classes.read') && { href: `${base}/classes`, label: 'Classes' },
+    can('school.years.read') && { href: `${base}/annees`, label: 'Années et niveaux' },
     can('school.profile.read') && { href: `${base}/parametres`, label: 'Établissement' },
     can('school.users.read') && { href: `${base}/utilisateurs`, label: 'Utilisateurs' },
     can('school.roles.read') && { href: `${base}/roles`, label: 'Rôles et permissions' },

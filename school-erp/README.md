@@ -10,7 +10,7 @@ Row-Level Security.
 | Phase | Contenu | État |
 |---|---|---|
 | **1** | Architecture, authentification, multi-tenancy, gestion des écoles | ✅ **livrée et testée** |
-| 2 | Élèves, inscriptions, classes, années scolaires | à faire |
+| **2** | Élèves, inscriptions, classes, années scolaires | ✅ **livrée et testée** |
 | 3 | Frais, paiements, reçus, multidevise USD/CDF | à faire |
 | 4 | Comptabilité en partie double, caisses, dépenses, rapports | à faire |
 | 5 | RH et paie | à faire |
@@ -18,7 +18,7 @@ Row-Level Security.
 | 7 | Parents, notifications, stocks | à faire |
 | 8 | PWA hors ligne, synchronisation, tests de sécurité, déploiement | à faire (manifeste PWA seulement) |
 
-Ce qui fonctionne aujourd'hui (Phase 1) :
+Ce qui fonctionne aujourd'hui (Phases 1 et 2) :
 
 - **Administration centrale** : création d'établissements avec leur propriétaire,
   statuts d'abonnement (essai, actif, en attente de paiement, suspendu, expiré,
@@ -35,9 +35,19 @@ Ce qui fonctionne aujourd'hui (Phase 1) :
   responsabilités (personne ne modifie ses propres droits, anti-escalade).
 - **Exploitation** : migrations versionnées, Docker Compose (HTTPS automatique
   via Caddy), sauvegarde + **test de restauration automatisé**, CI GitHub Actions.
-- **43 tests automatisés** dont l'isolation RLS testée directement en base.
+- **Scolarité (Phase 2)** : années scolaires (sans chevauchement, une seule en
+  cours, clôture qui verrouille l'année, réouverture motivée), niveaux (modèle
+  RDC M1→H4 chargeable), classes (capacité contrôlée même en cas d'inscriptions
+  simultanées, recopie d'une année à l'autre), fiches élèves (matricule
+  automatique par école, détection des doublons, recherche paginée), parents /
+  responsables partagés entre frères et sœurs, inscriptions, réinscriptions
+  groupées, changements de classe et départs **motivés avec historique
+  conservé** (aucune suppression), statistiques d'effectifs (graphique filles /
+  garçons par niveau), exports CSV compatibles Excel protégés contre
+  l'injection de formules, double soumission sans doublon (référence client).
+- **80 tests automatisés** dont l'isolation RLS testée directement en base.
 
-Les modules des phases 2 à 8 **n'existent pas encore** ; l'interface les
+Les modules des phases 3 à 8 **n'existent pas encore** ; l'interface les
 signale comme « non disponible ».
 
 ## Démarrage rapide (développement)
@@ -97,6 +107,7 @@ npm test
 - [Sauvegarde, restauration, reprise après incident](docs/sauvegarde.md)
 - [Guide utilisateur](docs/guide-utilisateur.md)
 - [Validation de la Phase 1](docs/validation-phase1.md)
+- [Validation de la Phase 2](docs/validation-phase2.md)
 
 ## Structure
 

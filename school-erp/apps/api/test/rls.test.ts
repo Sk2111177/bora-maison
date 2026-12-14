@@ -167,3 +167,111 @@ describe('RLS — isolation entre établissements (rôle erp_app)', () => {
     });
   });
 });
+
+describe('RLS — Phase 2 : années, classes, élèves, inscriptions', () => {
+  const p2: Record<string, string> = {};
+
+  before(async () => {
+    const c = ownerClient();
+    await c.connect();
+    for (const s of ['a', 'b']) {
+      const t = ids[`t${s}`];
+      p2[`y${s}`] = (await c.query(`INSERT INTO academic_years(tenant_id, name, starts_on, ends_on, is_current) VALUES ($1, '2025-2026', '2025-09-01', '2026-07-02', true) RETURNING id`, [t])).rows[0].id;
+      p2[`l${s}`] = (await c.query(`INSERT INTO levels(tenant_id, code, name, cycle) VALUES ($1, 'P1', '1re primaire', 'primaire') RETURNING id`, [t])).rows[0].id;
+      p2[`c${s}`] = (await c.query(`INSERT INTO classes(tenant_id, academic_year_id, level_id, name) VALUES ($1, $2, $3, '1re A') RETURNING id`, [t, p2[`y${s}`], p2[`l${s}`]])).rows[0].id;
+      p2[`s${s}`] = (await c.query(`INSERT INTO students(tenant_id, matricule, last_name, first_name, gender) VALUES ($1, '2025-00001', $2, 'Test', 'F') RETURNING id`, [t, `ELEVE_${s.toUpperCase()}`])).rows[0].id;
+      p2[`g${s}`] = (await c.query(`INSERT INTO guardians(tenant_id, full_name) VALUES ($1, $2) RETURNING id`, [t, `Parent ${s}`])).rows[0].id;
+      await c.query(`INSERT INTO student_guardians(tenant_id, student_id, guardian_id, relationship) VALUES ($1, $2, $3, 'mere')`, [t, p2[`s${s}`], p2[`g${s}`]]);
+      p2[`e${s}`] = (await c.query(`INSERT INTO enrollments(tenant_id, student_id, academic_year_id, class_id) VALUES ($1, $2, $3, $4) RETURNING id`, [t, p2[`s${s}`], p2[`y${s}`], p2[`c${s}`]])).rows[0].id;
+      await c.query(`INSERT INTO enrollment_events(tenant_id, enrollment_id, event) VALUES ($1, $2, 'enrolled')`, [t, p2[`e${s}`]]);
+    }
+    await c.end();
+  });
+
+  const TABLES = ['academic_years', 'levels', 'classes', 'students', 'guardians', 'student_guardians', 'enrollments', 'enrollment_events'];
+
+  test('chaque école ne voit que ses années, classes, élèves, responsables et inscriptions', async () => {
+    await asApp({}, async (c) => {
+      for (const t of TABLES) assert.equal((await c.query(`SELECT count(*)::int AS n FROM ${t}`)).rows[0].n, 0, `${t} visible without context`);
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      for (const t of TABLES) {
+        assert.equal((await c.query(`SELECT count(*)::int AS n FROM ${t} WHERE tenant_id = $1`, [ids.tb])).rows[0].n, 0, `${t}: rows of B leaked`);
+        assert.ok((await c.query(`SELECT count(*)::int AS n FROM ${t}`)).rows[0].n > 0, `${t}: own rows hidden`);
+      }
+      assert.deepEqual((await c.query(`SELECT last_name FROM students`)).rows.map((r) => r.last_name), ['ELEVE_A']);
+    });
+  });
+
+  test('A ne peut ni modifier ni écrire dans les données de B', async () => {
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      assert.equal((await c.query(`UPDATE students SET first_name = 'Pirate' WHERE id = $1`, [p2.sb])).rowCount, 0);
+      assert.equal((await c.query(`UPDATE enrollments SET class_id = $2 WHERE id = $1`, [p2.eb, p2.ca])).rowCount, 0);
+      assert.equal((await c.query(`DELETE FROM student_guardians WHERE student_id = $1`, [p2.sb])).rowCount, 0);
+      await expectPgError('42501', c.query(`INSERT INTO students(tenant_id, matricule, last_name, first_name, gender) VALUES ($1, 'X-1', 'INTRUS', 'X', 'M')`, [ids.tb]));
+    });
+  });
+
+  test('clés composites : impossible de mélanger les objets de deux écoles', async () => {
+    // Élève de B inscrit dans une classe de A, sous l'identité de A.
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('23503', c.query(
+        `INSERT INTO enrollments(tenant_id, student_id, academic_year_id, class_id) VALUES ($1, $2, $3, $4)`, [ids.ta, p2.sb, p2.ya, p2.ca]));
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('23503', c.query(
+        `INSERT INTO classes(tenant_id, academic_year_id, level_id, name) VALUES ($1, $2, $3, 'Mix')`, [ids.ta, p2.ya, p2.lb]));
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('23503', c.query(
+        `INSERT INTO student_guardians(tenant_id, student_id, guardian_id, relationship) VALUES ($1, $2, $3, 'pere')`, [ids.ta, p2.sa, p2.gb]));
+    });
+  });
+
+  test('l\'année d\'une inscription doit être celle de sa classe', async () => {
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      const y2 = (await c.query(`INSERT INTO academic_years(tenant_id, name, starts_on, ends_on) VALUES ($1, '2026-2027', '2026-09-01', '2027-07-02') RETURNING id`, [ids.ta])).rows[0].id;
+      const s2 = (await c.query(`INSERT INTO students(tenant_id, matricule, last_name, first_name, gender) VALUES ($1, '2025-00002', 'DEUX', 'D', 'M') RETURNING id`, [ids.ta])).rows[0].id;
+      await expectPgError('23503', c.query(
+        `INSERT INTO enrollments(tenant_id, student_id, academic_year_id, class_id) VALUES ($1, $2, $3, $4)`, [ids.ta, s2, y2, p2.ca]));
+    });
+  });
+
+  test('pas de suppression d\'élève ni d\'inscription ; historique en ajout seul', async () => {
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('42501', c.query(`DELETE FROM students WHERE id = $1`, [p2.sa]));
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('42501', c.query(`DELETE FROM enrollments WHERE id = $1`, [p2.ea]));
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('42501', c.query(`UPDATE enrollment_events SET event = 'cancelled'`));
+    });
+  });
+
+  test('une inscription ne change ni d\'élève ni d\'année ; une année clôturée est verrouillée', async () => {
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      const s2 = (await c.query(`INSERT INTO students(tenant_id, matricule, last_name, first_name, gender) VALUES ($1, '2025-00003', 'TROIS', 'T', 'M') RETURNING id`, [ids.ta])).rows[0].id;
+      await assert.rejects(c.query(`UPDATE enrollments SET student_id = $2 WHERE id = $1`, [p2.ea, s2]));
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await c.query(`UPDATE enrollments SET status = 'completed' WHERE id = $1`, [p2.ea]);
+      await c.query(`UPDATE academic_years SET status = 'closed', is_current = false WHERE id = $1`, [p2.ya]);
+      await expectPgError('23514', c.query(`UPDATE classes SET room = 'X' WHERE id = $1`, [p2.ca]));
+    });
+  });
+
+  test('deux années qui se chevauchent sont refusées par la base', async () => {
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('23P01', c.query(
+        `INSERT INTO academic_years(tenant_id, name, starts_on, ends_on) VALUES ($1, 'Chevauche', '2026-01-01', '2026-12-31')`, [ids.ta]));
+    });
+  });
+
+  test('les compteurs de matricules sont propres à chaque école', async () => {
+    const na = await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => (await c.query(`SELECT app_next_counter('matricule:2025') AS n`)).rows[0].n);
+    const nb = await asApp({ tenant: ids.tb, user: ids.ub }, async (c) => (await c.query(`SELECT app_next_counter('matricule:2025') AS n`)).rows[0].n);
+    assert.equal(String(na), '1');
+    assert.equal(String(nb), '1');
+  });
+});
