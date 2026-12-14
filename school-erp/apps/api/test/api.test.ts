@@ -207,6 +207,20 @@ describe('Permissions granulaires et séparation des responsabilités', () => {
     assert.equal(r2.status, 403, 'director lacks school.roles.create');
   });
 
+  test('un directeur ne peut pas désactiver un propriétaire, même s\'il en reste un autre', async () => {
+    const a = await asOwner('A');
+    const roles = (await a.get('/school/roles')).body;
+    const owner = roles.find((r: any) => r.code === 'owner').id;
+    assert.equal((await a.post('/school/users', { email: 'owner2-a@school.test', fullName: 'Second Owner', initialPassword: PASSWORD, roleIds: [owner] })).status, 201);
+    const dir = newClient();
+    await dir.login('dir-a@school.test');
+    dir.tenantId = S.A.id;
+    const o2 = (await dir.get('/school/users')).body.find((u: any) => u.email === 'owner2-a@school.test');
+    const r = await dir.patch(`/school/users/${o2.id}`, { status: 'disabled' });
+    assert.equal(r.status, 403);
+    assert.equal(r.body.code, 'OWNER_ONLY');
+  });
+
   test('l\'école garde toujours au moins un propriétaire actif', async () => {
     const a = await asOwner('A');
     const me = (await a.get('/school/users')).body.find((u: any) => u.email === 'owner-a@school.test');

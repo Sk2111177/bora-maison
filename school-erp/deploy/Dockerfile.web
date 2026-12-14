@@ -1,0 +1,24 @@
+# syntax=docker/dockerfile:1.7
+# Contexte de build : dossier school-erp/
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+RUN --mount=type=secret,id=npm_ca,required=false \
+    NODE_EXTRA_CA_CERTS=/run/secrets/npm_ca npm ci -w apps/web --no-audit --no-fund
+COPY apps/web apps/web
+# Les règles de relais /api/* sont figées au build : adresse interne de l'API.
+ARG API_INTERNAL_URL=http://api:4000
+ENV API_INTERNAL_URL=$API_INTERNAL_URL NEXT_TELEMETRY_DISABLED=1
+RUN npm run build -w apps/web
+
+FROM node:22-alpine
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
+WORKDIR /app
+COPY --from=build /app/apps/web/.next/standalone ./
+COPY --from=build /app/apps/web/.next/static apps/web/.next/static
+COPY --from=build /app/apps/web/public apps/web/public
+USER node
+EXPOSE 3000
+CMD ["node", "apps/web/server.js"]

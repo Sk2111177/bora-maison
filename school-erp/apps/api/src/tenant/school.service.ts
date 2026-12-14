@@ -125,6 +125,12 @@ export class SchoolService {
   async updateMember(ctx: RequestContext, userId: string, patch: { status?: 'active' | 'disabled'; title?: string | null }) {
     return this.tx(ctx, async (c) => {
       const m = await this.membership(c, userId);
+      if (patch.status && patch.status !== m.status) {
+        // Activer/désactiver un compte exige de détenir tous les droits de ce compte
+        // (un directeur ne peut pas couper l'accès d'un propriétaire).
+        const held = (await c.query(`SELECT role_id FROM membership_roles WHERE membership_id = $1`, [m.id])).rows;
+        await this.assertCanAssignRoles(c, ctx, held.map((r) => r.role_id as string));
+      }
       if (patch.status === 'disabled') {
         if (userId === ctx.userId) {
           throw new ForbiddenException({ code: 'SELF_DISABLE', message: 'Vous ne pouvez pas désactiver votre propre accès' });

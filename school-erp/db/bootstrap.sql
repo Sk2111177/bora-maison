@@ -1,7 +1,7 @@
 -- =====================================================================
 -- School ERP — amorçage de la base (à exécuter UNE FOIS par un superutilisateur)
 --
---   psql -v owner_pw="'...'" -v app_pw="'...'" -v db=school_erp -f db/bootstrap.sql
+--   psql -v owner_pw='...' -v app_pw='...' -v db=school_erp -f db/bootstrap.sql
 --
 -- Deux rôles distincts :
 --   erp_owner : propriétaire du schéma, exécute les migrations. N'est JAMAIS
@@ -16,8 +16,8 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'erp_owner') \gexec
 SELECT 'CREATE ROLE erp_app LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB'
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'erp_app') \gexec
 
-ALTER ROLE erp_owner PASSWORD :owner_pw;
-ALTER ROLE erp_app PASSWORD :app_pw;
+ALTER ROLE erp_owner PASSWORD :'owner_pw';
+ALTER ROLE erp_app PASSWORD :'app_pw';
 
 SELECT format('CREATE DATABASE %I OWNER erp_owner', :'db')
 WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'db') \gexec

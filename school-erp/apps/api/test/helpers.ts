@@ -43,12 +43,10 @@ export async function seedPlatformAdmin(email = 'admin@platform.test', role = 'p
   return id as string;
 }
 
-let stepOffset = -1;
-/** Code TOTP pour l'administrateur (pas strictement croissants, anti-rejeu oblige). */
+/** Code TOTP courant de l'administrateur de test. Les tests ne le connectent
+ *  qu'une fois : l'anti-rejeu interdit de réutiliser un même pas de 30 s. */
 export function adminTotp(): string {
-  const code = totpAt(ADMIN_TOTP, currentTotpStep() + stepOffset);
-  stepOffset = Math.min(stepOffset + 1, 1);
-  return code;
+  return totpAt(ADMIN_TOTP, currentTotpStep());
 }
 
 export interface TestApp {
