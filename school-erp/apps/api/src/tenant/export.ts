@@ -1,0 +1,31 @@
+import type { DbClient } from '../db/db.service.js';
+
+/**
+ * Export complet des données d'un établissement (format JSON).
+ * Doit être appelé dans une transaction dont app.tenant_id est l'école
+ * exportée : la RLS garantit qu'aucune ligne d'une autre école n'en sort.
+ * Les secrets (hash de mot de passe, MFA) ne sont jamais exportés.
+ *
+ * Chaque nouvelle phase ajoute ses tables ici (élèves, paiements, écritures...).
+ */
+export async function exportTenantData(c: DbClient, tenantId: string) {
+  const q = async (sql: string) => (await c.query(sql)).rows;
+  const tenant = (await c.query('SELECT * FROM tenants WHERE id = $1', [tenantId])).rows[0];
+  return {
+    format: 'school-erp-tenant-export',
+    version: 1,
+    exported_at: new Date().toISOString(),
+    tenant,
+    users: await q(
+      `SELECT u.id, u.email, u.full_name, u.phone, u.mfa_enabled, u.is_active, u.created_at,
+              m.id AS membership_id, m.status AS membership_status, m.title, m.created_at AS member_since
+         FROM memberships m JOIN users u ON u.id = m.user_id
+        WHERE m.tenant_id = app_tenant_id() ORDER BY u.full_name`,
+    ),
+    roles: await q(`SELECT * FROM roles WHERE tenant_id = app_tenant_id() ORDER BY code`),
+    role_permissions: await q(`SELECT * FROM role_permissions WHERE tenant_id = app_tenant_id()`),
+    membership_roles: await q(`SELECT * FROM membership_roles WHERE tenant_id = app_tenant_id()`),
+    support_sessions: await q(`SELECT * FROM support_sessions WHERE tenant_id = app_tenant_id() ORDER BY created_at`),
+    audit_log: await q(`SELECT * FROM audit_log WHERE tenant_id = app_tenant_id() ORDER BY id`),
+  };
+}

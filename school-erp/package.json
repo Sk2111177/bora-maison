@@ -1,0 +1,16 @@
+{
+  "name": "school-erp",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Plateforme SaaS de gestion scolaire multi-établissements et multidevise",
+  "workspaces": ["apps/api", "apps/web"],
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "build": "npm run build -w apps/api && npm run build -w apps/web",
+    "migrate": "npm run migrate -w apps/api",
+    "seed:demo": "npm run seed:demo -w apps/api",
+    "test": "npm test -w apps/api",
+    "dev:api": "npm run dev -w apps/api",
+    "dev:web": "npm run dev -w apps/web"
+  }
+}

@@ -1,0 +1,36 @@
+import { type DynamicModule, Module } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { CONFIG, type AppConfig } from './config.js';
+import { AccessGuard } from './auth/access.guard.js';
+import { AuthController } from './auth/auth.controller.js';
+import { AuthService } from './auth/auth.service.js';
+import { AllErrorsFilter } from './common/errors.filter.js';
+import { DbService } from './db/db.service.js';
+import { HealthController } from './health.controller.js';
+import { PlatformController } from './platform/platform.controller.js';
+import { PlatformService } from './platform/platform.service.js';
+import { SchoolController } from './tenant/school.controller.js';
+import { SchoolService } from './tenant/school.service.js';
+
+/**
+ * Monolithe modulaire. Chaque phase ajoutera ses modules (élèves, finances,
+ * comptabilité, paie...) en réutilisant DbService + AccessGuard.
+ */
+@Module({})
+export class AppModule {
+  static forRoot(config: AppConfig): DynamicModule {
+    return {
+      module: AppModule,
+      controllers: [HealthController, AuthController, SchoolController, PlatformController],
+      providers: [
+        { provide: CONFIG, useValue: config },
+        DbService,
+        AuthService,
+        SchoolService,
+        PlatformService,
+        { provide: APP_GUARD, useClass: AccessGuard },
+        { provide: APP_FILTER, useClass: AllErrorsFilter },
+      ],
+    };
+  }
+}
