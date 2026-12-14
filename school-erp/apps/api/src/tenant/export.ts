@@ -41,6 +41,13 @@ export async function exportTenantData(c: DbClient, tenantId: string) {
     charge_reductions: await q(`SELECT * FROM charge_reductions WHERE tenant_id = app_tenant_id() ORDER BY created_at`),
     payments: await q(`SELECT * FROM payments WHERE tenant_id = app_tenant_id() ORDER BY created_at`),
     payment_allocations: await q(`SELECT * FROM payment_allocations WHERE tenant_id = app_tenant_id() ORDER BY created_at`),
+    ledger_accounts: await q(`SELECT * FROM ledger_accounts WHERE tenant_id = app_tenant_id() ORDER BY code`),
+    accounting_settings: await q(`SELECT * FROM accounting_settings WHERE tenant_id = app_tenant_id()`),
+    journal_entries: await q(`SELECT * FROM journal_entries WHERE tenant_id = app_tenant_id() ORDER BY entry_no`),
+    journal_lines: await q(`SELECT * FROM journal_lines WHERE tenant_id = app_tenant_id() ORDER BY entry_id, line_no`),
+    expenses: await q(`SELECT * FROM expenses WHERE tenant_id = app_tenant_id() ORDER BY expense_no`),
+    treasury_transfers: await q(`SELECT * FROM treasury_transfers WHERE tenant_id = app_tenant_id() ORDER BY created_at`),
+    cash_counts: await q(`SELECT * FROM cash_counts WHERE tenant_id = app_tenant_id() ORDER BY created_at`),
     support_sessions: await q(`SELECT * FROM support_sessions WHERE tenant_id = app_tenant_id() ORDER BY created_at`),
     audit_log: await q(`SELECT * FROM audit_log WHERE tenant_id = app_tenant_id() ORDER BY id`),
   };

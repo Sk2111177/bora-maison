@@ -1,4 +1,4 @@
-# Guide utilisateur — Phases 1 à 3
+# Guide utilisateur — Phases 1 à 4
 
 ## Se connecter
 
@@ -189,6 +189,66 @@ aucun paiement, *Ajouter un frais* ponctuel (sortie, uniforme…).
 
 Les montants en USD et en CDF ne sont **jamais additionnés** : chaque total
 est affiché dans sa devise.
+
+### Comptabilité, trésorerie et dépenses (Phase 4)
+
+Tout encaissement, dépense validée, virement et écart de caisse est
+**comptabilisé automatiquement** en partie double : il n'y a rien à ressaisir.
+Les écritures ne se modifient ni ne se suppriment ; une erreur se corrige par
+une **contre-passation** (écriture inverse, avec motif).
+
+**Trésorerie** (*Trésorerie*)
+- Solde de chaque caisse, compte bancaire et compte mobile money, **dans sa
+  devise** ; total par devise (USD et CDF jamais additionnés) ; entrées et
+  sorties du jour ; bouton « Mouvements » pour le détail du mois.
+- *Virement / change* (directeur, comptable) : d'un compte vers un autre. Si
+  les devises diffèrent (ex. 50 USD changés au marché), indiquez le montant
+  **réellement obtenu** : l'écart avec le taux du jour est comptabilisé en
+  gain ou perte de change. Refusé si le solde est insuffisant.
+- *Arrêté de caisse* (caissier compris) : comptez l'argent et saisissez le
+  total. En cas d'écart, une justification est obligatoire ; le manquant
+  (compte 6581) ou l'excédent (compte 7581) est comptabilisé et reste visible.
+
+**Encaissement** : s'il existe plusieurs caisses pour le mode et la devise
+choisis (ex. une caisse secondaire), le formulaire propose de choisir celle
+qui reçoit l'argent ; sinon c'est la caisse par défaut.
+
+**Dépenses** (*Dépenses*)
+1. Le caissier (ou un autre utilisateur autorisé) saisit la demande : nature
+   (compte de charge), caisse qui paiera, montant (dans la devise de la
+   caisse), bénéficiaire, référence de la facture.
+2. Une **autre personne** (directeur, comptable) la valide ou la rejette avec
+   un motif. On ne peut jamais valider sa propre demande. À la validation, le
+   solde de la caisse est vérifié, l'argent sort et l'écriture est passée ;
+   pour une dépense en CDF dans une école en USD (ou l'inverse), le taux du
+   jour est figé.
+3. Une dépense validée peut être **annulée** avec un motif : l'argent revient
+   en caisse par contre-passation.
+
+**Comptabilité** (*Comptabilité*, directeur et comptable)
+- *Journal* : toutes les écritures d'une période, filtrables par journal
+  (CA caisse, BQ banque, MM mobile money, OD opérations diverses) ; chaque
+  ligne montre le montant d'origine et le taux. Export CSV.
+- *Grand livre* : mouvements d'un compte avec solde progressif (et, pour une
+  caisse, solde dans sa devise).
+- *Balance* : soldes initiaux, mouvements et soldes finaux de tous les
+  comptes ; l'équilibre est vérifié et affiché. Export CSV, impression.
+- *Compte de résultat* : produits, charges, excédent ou perte, graphique
+  mensuel. Les frais scolaires sont des produits **au moment de
+  l'encaissement** ; les frais dus non payés restent dans « Impayés ».
+- *Plan comptable* : comptes par classe ; ajout d'un compte (ex. 5713 Caisse
+  secondaire USD), désactivation, choix de la caisse par défaut. Dans
+  *Frais et tarifs*, chaque type de frais peut être relié à son compte de
+  produits.
+- *Écriture manuelle* : pour ce qui ne passe pas par les autres écrans
+  (apport du promoteur, dette fournisseur…) ; une seule devise par écriture,
+  qui doit être équilibrée. Contre-passation possible depuis le journal.
+- *Clôture* : bloque toute écriture jusqu'à une date (incluse), y compris les
+  encaissements antidatés. **Irréversible** : la date ne peut qu'avancer. Les
+  dépenses en attente de la période doivent être traitées avant.
+
+La devise de référence de l'établissement ne peut plus être changée une fois
+le premier paiement enregistré.
 
 ### Journal d'audit
 Historique non modifiable de toutes les opérations : qui, quand, quoi, depuis

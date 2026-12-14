@@ -12,13 +12,13 @@ Row-Level Security.
 | **1** | Architecture, authentification, multi-tenancy, gestion des écoles | ✅ **livrée et testée** |
 | **2** | Élèves, inscriptions, classes, années scolaires | ✅ **livrée et testée** |
 | **3** | Frais, paiements, reçus, multidevise USD/CDF | ✅ **livrée et testée** |
-| 4 | Comptabilité en partie double, caisses, dépenses, rapports | à faire |
+| **4** | Comptabilité en partie double, caisses, dépenses, rapports | ✅ **livrée et testée** |
 | 5 | RH et paie | à faire |
 | 6 | Pédagogie et bulletins | à faire |
 | 7 | Parents, notifications, stocks | à faire |
 | 8 | PWA hors ligne, synchronisation, tests de sécurité, déploiement | à faire (manifeste PWA seulement) |
 
-Ce qui fonctionne aujourd'hui (Phases 1 à 3) :
+Ce qui fonctionne aujourd'hui (Phases 1 à 4) :
 
 - **Administration centrale** : création d'établissements avec leur propriétaire,
   statuts d'abonnement (essai, actif, en attente de paiement, suspendu, expiré,
@@ -58,11 +58,24 @@ Ce qui fonctionne aujourd'hui (Phases 1 à 3) :
   paiement**, journal de caisse, impayés, tableau de bord par devise, exports
   CSV. Montants calculés en entiers (jamais de flottant), USD et CDF jamais
   additionnés.
-- **122 tests automatisés** dont l'isolation RLS testée directement en base.
+- **Comptabilité (Phase 4)** : plan comptable par école (inspiré du SYSCOHADA,
+  34 comptes dont 6 comptes de trésorerie USD/CDF : caisse, banque, mobile
+  money), **chaque encaissement, annulation, dépense, virement et écart de
+  caisse produit automatiquement une écriture en partie double**, dont
+  l'équilibre est vérifié **par la base** à la validation de la transaction
+  (impossible d'enregistrer une écriture bancale ou un paiement sans écriture).
+  Écritures en ajout seul, corrigées par contre-passation motivée. Chaque
+  ligne garde montant, devise et taux d'origine ; les écarts d'arrondi et de
+  change vont en 676 / 776. Dépenses demandées puis **validées par une autre
+  personne**, avec contrôle du solde de la caisse ; virements et opérations de
+  change entre caisses ; arrêtés de caisse avec écart justifié et
+  comptabilisé ; écritures manuelles (OD) ; journal, grand livre, balance,
+  compte de résultat (graphique mensuel), exports CSV ; clôture des périodes
+  (irréversible) ; devise de référence figée dès le premier paiement.
+- **150 tests automatisés** dont l'isolation RLS testée directement en base.
 
-Les modules des phases 4 à 8 **n'existent pas encore** ; l'interface les
-signale comme « non disponible ». En particulier, les paiements ne génèrent
-pas encore d'écritures comptables : la partie double arrive en Phase 4.
+Les modules des phases 5 à 8 **n'existent pas encore** ; l'interface les
+signale comme « non disponible ».
 
 ## Démarrage rapide (développement)
 
@@ -125,6 +138,7 @@ npm test
 - [Validation de la Phase 1](docs/validation-phase1.md)
 - [Validation de la Phase 2](docs/validation-phase2.md)
 - [Validation de la Phase 3](docs/validation-phase3.md)
+- [Validation de la Phase 4](docs/validation-phase4.md)
 
 ## Structure
 

@@ -81,9 +81,8 @@ simulation de base de données.
 - `npm run seed:demo` sur une base vierge : 23 taux par école sur 66 jours, tarifs (inscription, 3 trimestres de minerval par niveau, bulletin en CDF), 166 paiements (Les Bâtisseurs) et 90 (La Colombe, devise de référence CDF), un paiement annulé et une réduction par école. Les familles paient dans l'ordre des échéances, les reçus sont chronologiques, aucun solde négatif. Relancer la commande ne duplique rien.
 
 ## Limites connues (non présentées comme faites)
-- **Pas encore d'écritures comptables** : paiements et annulations ne
-  produisent pas d'écriture en partie double. C'est l'objet de la Phase 4
-  (caisses, plan comptable, rapprochements).
+- ~~Pas encore d'écritures comptables~~ : fait en Phase 4 (voir
+  [validation-phase4.md](validation-phase4.md)).
 - Pas de trop-perçu ni d'avance : un montant supérieur au reste à payer est
   refusé, et l'on ne peut pas payer un frais qui n'existe pas encore.
 - Pas de remboursement : on annule le paiement (avec motif) puis on

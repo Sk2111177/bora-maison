@@ -195,6 +195,8 @@ async function seedFinance(c: pg.Client, tenantId: string, seed: number, plan: F
   for (const [i, [code, name]] of SUGGESTED_FEE_TYPES.entries()) {
     types[code] = (await c.query(`INSERT INTO fee_types(tenant_id, code, name, sort_order) VALUES ($1, $2, $3, $4) RETURNING id`, [tenantId, code, name, (i + 1) * 10])).rows[0].id;
   }
+  // Inscription → 7061, minerval → 7062 (plan comptable de la Phase 4).
+  await c.query(`SELECT app_seed_tenant_accounts($1)`, [tenantId]);
   const levels = (await c.query(
     `SELECT l.id, l.code, l.cycle FROM levels l WHERE l.tenant_id = $1
         AND EXISTS (SELECT 1 FROM classes cl WHERE cl.level_id = l.id AND cl.academic_year_id = $2) ORDER BY l.sort_order`,
@@ -269,12 +271,14 @@ async function seedFinance(c: pg.Client, tenantId: string, seed: number, plan: F
     )).rows[0].id;
     await c.query(`INSERT INTO payment_allocations(tenant_id, payment_id, charge_id, amount, applied_amount) VALUES ($1, $2, $3, $4, $5)`,
       [tenantId, id, p.chargeId, fromCents(p.amountCents), fromCents(p.appliedCents)]);
+    await c.query(`SELECT acc_post_payment($1)`, [id]);
     ids.push(id);
   }
   // Un paiement annulé (par le comptable, motif), une réduction accordée.
   if (ids.length > 3) {
     await c.query(`UPDATE payments SET status = 'cancelled', cancel_reason = 'Erreur d''élève : paiement ressaisi sur la bonne fiche', cancelled_by = $2, cancelled_at = created_at + interval '20 minutes' WHERE id = $1`,
       [ids[3], accountant]);
+    await c.query(`SELECT acc_post_payment_cancel($1)`, [ids[3]]);
   }
   const paidCharges = new Set(planned.map((p) => p.chargeId));
   const open = charges.find((ch) => ch.label.startsWith('Minerval 2e') && !paidCharges.has(ch.id));
@@ -283,6 +287,154 @@ async function seedFinance(c: pg.Client, tenantId: string, seed: number, plan: F
       [tenantId, open.id, fromCents(toCents(open.amount) / 4n), accountant]);
   }
   return { rates: rates.length, charges: charges.length, payments: ids.length };
+}
+
+/**
+ * Phase 4 : dépenses (demandées par l'un, validées par un autre), dépôt en
+ * banque, un change, arrêtés de caisse. Toutes les écritures passent par
+ * acc_create_entry (équilibre et devises contrôlés par la base). Idempotent.
+ */
+async function seedAccounting(c: pg.Client, tenantId: string, seed: number, requesterEmail: string, validatorEmail: string) {
+  if ((await c.query(`SELECT 1 FROM expenses WHERE tenant_id = $1`, [tenantId])).rowCount) return { skipped: true };
+  const rand = rng(seed);
+  const uid = async (email: string) => (await c.query(`SELECT id FROM users WHERE email = $1`, [email])).rows[0].id as string;
+  const requester = await uid(requesterEmail);
+  const validator = await uid(validatorEmail);
+  const base: Currency = (await c.query(`SELECT base_currency FROM tenants WHERE id = $1`, [tenantId])).rows[0].base_currency;
+  const today: string = (await c.query(`SELECT to_char((now() AT TIME ZONE 'Africa/Kinshasa')::date, 'YYYY-MM-DD') AS d`)).rows[0].d;
+  const day = (n: number) => { const d = new Date(`${today}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+  const acc = Object.fromEntries((await c.query(`SELECT code, id FROM ledger_accounts WHERE tenant_id = $1`, [tenantId])).rows.map((r) => [r.code, r.id as string]));
+  const rateOn = async (d: string) => (await c.query(
+    `SELECT id, rate::text AS rate, rate_date FROM exchange_rates WHERE tenant_id = $1 AND rate_date <= $2 ORDER BY rate_date DESC, created_at DESC LIMIT 1`, [tenantId, d])).rows[0];
+  // Solde d'une caisse à une date (dans sa devise).
+  const balanceAt = async (account: string, d: string) => {
+    const v = (await c.query(
+      `SELECT (coalesce(sum(l.debit), 0) - coalesce(sum(l.credit), 0))::text AS b FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id
+        WHERE l.account_id = $1 AND e.entry_date <= $2`, [account, d])).rows[0].b as string;
+    return v.startsWith('-') ? -toCents(v.slice(1)) : toCents(v);
+  };
+  /** Lignes [compte, débit?, devise] → JSON pour acc_create_entry (contre-valeurs + écart de change). */
+  const lines = async (d: string, ls: { account: string; debit?: bigint; credit?: bigint; ccy: Currency; label?: string }[]) => {
+    const r = ls.some((l) => l.ccy !== base) ? await rateOn(d) : null;
+    const m = r ? toMicro(r.rate) : null;
+    let diff = 0n;
+    const out: Record<string, unknown>[] = ls.map((l) => {
+      const db = convert(l.debit ?? 0n, l.ccy, base, m);
+      const cb = convert(l.credit ?? 0n, l.ccy, base, m);
+      diff += db - cb;
+      return { account_id: acc[l.account], label: l.label ?? null, debit: fromCents(l.debit ?? 0n), credit: fromCents(l.credit ?? 0n), currency: l.ccy,
+        fx: l.ccy === base ? null : r.rate, debit_base: fromCents(db), credit_base: fromCents(cb) };
+    });
+    if (diff > 0n) out.push({ account_id: acc['776'], label: 'Résultat de change', credit: fromCents(diff), currency: base, credit_base: fromCents(diff) });
+    if (diff < 0n) out.push({ account_id: acc['676'], label: 'Résultat de change', debit: fromCents(-diff), currency: base, debit_base: fromCents(-diff) });
+    return { json: JSON.stringify(out), rate: r, base: out[0].debit_base as string };
+  };
+  const entry = async (d: string, journal: string, label: string, src: string, srcId: string, user: string, json: string) =>
+    (await c.query(`SELECT acc_create_entry($1, $2, $3, $4, $5, $6, NULL, NULL, $7, $8::jsonb) AS id`, [tenantId, d, journal, label, src, srcId, user, json])).rows[0].id as string;
+
+  // Dépenses courantes d'une école (montants USD ; CDF au taux du jour, arrondis).
+  const catalogue: [string, string, string, number][] = [
+    ['6047', 'Librairie Les Volcans', 'Rames de papier et craies', 18],
+    ['6052', 'SNEL', 'Facture d\'électricité', 35],
+    ['6051', 'REGIDESO', 'Facture d\'eau', 12],
+    ['6053', 'Station Engen', 'Carburant du groupe électrogène', 40],
+    ['6241', 'Atelier Kambale', 'Réparation de bancs', 25],
+    ['6281', 'Vodacom', 'Forfait internet du secrétariat', 20],
+    ['6041', 'Librairie Les Volcans', 'Cahiers de préparation des enseignants', 30],
+    ['6381', 'Traiteur Maman Rose', 'Collation de la réunion des parents', 45],
+    ['6181', 'Taxi-moto', 'Déplacement à la sous-division', 6],
+    ['6311', 'Banque', 'Frais de tenue de compte', 5],
+    ['6047', 'Imprimerie Lumière', 'Impression des fiches d\'inscription', 15],
+    ['6241', 'Plombier Bahati', 'Réparation des robinets', 10],
+  ];
+  const cash: Record<Currency, string> = { USD: '5711', CDF: '5712' };
+  type Plan = { n: number; tpl: (typeof catalogue)[number]; status: 'validated' | 'pending' | 'rejected' | 'cancelled' };
+  const plans: Plan[] = catalogue.map((tpl, i) => ({
+    n: 55 - i * 4 - Math.floor(rand() * 3), tpl,
+    status: i === catalogue.length - 1 ? 'pending' : i === catalogue.length - 2 ? 'pending' : i === 4 ? 'rejected' : i === 2 ? 'cancelled' : 'validated',
+  }));
+  let created = 0;
+  for (const p of plans) {
+    const d = day(Math.max(p.n, 1));
+    const [code, beneficiary, description, usd] = p.tpl;
+    const r = await rateOn(d);
+    // Devise : celle de la caisse qui a assez de fonds (CDF de préférence une fois sur deux).
+    const order: Currency[] = rand() < 0.5 ? ['CDF', 'USD'] : ['USD', 'CDF'];
+    let ccy: Currency | null = null;
+    let cents = 0n;
+    for (const k of order) {
+      const amt = k === 'USD' ? BigInt(usd) * 100n : (convert(BigInt(usd) * 100n, 'USD', 'CDF', toMicro(r.rate)) / 50000n) * 50000n;
+      if (amt > 0n && (p.status === 'pending' || p.status === 'rejected' || await balanceAt(acc[cash[k]], today) >= amt && await balanceAt(acc[cash[k]], d) >= amt)) {
+        ccy = k;
+        cents = amt;
+        break;
+      }
+    }
+    if (!ccy) continue;
+    const treasury = code === '6311' ? (ccy === 'USD' ? '5211' : '5212') : cash[ccy];
+    if (code === '6311' && p.status !== 'pending' && await balanceAt(acc[treasury], d) < cents) continue;
+    const n = (await c.query(`SELECT app_next_counter($1) AS n`, [`expense:${d.slice(0, 4)}`])).rows[0].n;
+    const no = `${d.slice(0, 4)}-${String(n).padStart(6, '0')}`;
+    const id = (await c.query(
+      `INSERT INTO expenses(tenant_id, expense_no, expense_date, account_id, treasury_account_id, amount, currency, beneficiary, reference, description,
+                            requested_by, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $3::date + time '10:00') RETURNING id`,
+      [tenantId, no, d, acc[code], acc[treasury], fromCents(cents), ccy, beneficiary, `FAC-${Math.floor(1000 + rand() * 8999)}`, description, requester],
+    )).rows[0].id as string;
+    created++;
+    if (p.status === 'pending') continue;
+    if (p.status === 'rejected') {
+      await c.query(`UPDATE expenses SET status = 'rejected', decided_by = $2, decided_at = created_at + interval '3 hours', decision_note = 'Devis à renégocier' WHERE id = $1`, [id, validator]);
+      continue;
+    }
+    const l = await lines(d, [{ account: code, debit: cents, ccy, label: description }, { account: treasury, credit: cents, ccy, label: beneficiary }]);
+    await c.query(
+      `UPDATE expenses SET status = 'validated', decided_by = $2, decided_at = created_at + interval '2 hours', reference_currency = $3, amount_base = $4,
+              fx_usd_cdf = $5, fx_rate_id = $6, fx_rate_date = $7 WHERE id = $1`,
+      [id, validator, base, l.base, ccy === base ? null : l.rate.rate, ccy === base ? null : l.rate.id, ccy === base ? null : l.rate.rate_date]);
+    const eid = await entry(d, treasury.startsWith('52') ? 'BQ' : 'CA', `Dépense ${no} — ${beneficiary}`, 'expense', id, validator, l.json);
+    if (p.status === 'cancelled') {
+      await c.query(`UPDATE expenses SET status = 'cancelled', cancel_reason = 'Facture payée deux fois : remboursée par le fournisseur', cancelled_by = $2, cancelled_at = decided_at + interval '1 day' WHERE id = $1`, [id, validator]);
+      await c.query(`SELECT acc_reverse_entry($1, $2, 'expense_cancel', $3, 'Facture payée deux fois : remboursée par le fournisseur', $4)`, [eid, day(Math.max(p.n - 1, 0)), id, validator]);
+    }
+  }
+
+  // Dépôt en banque d'une partie de la caisse USD, puis un change USD → CDF.
+  const transfer = async (n: number, from: string, to: string, out: bigint, inn: bigint, note: string) => {
+    const d = day(n);
+    const [fc, tc]: Currency[] = [from.endsWith('1') ? 'USD' : 'CDF', to.endsWith('1') ? 'USD' : 'CDF'];
+    if (out <= 0n || await balanceAt(acc[from], d) < out || await balanceAt(acc[from], today) < out) return 0;
+    const id = (await c.query(
+      `INSERT INTO treasury_transfers(tenant_id, transfer_date, from_account_id, to_account_id, amount_out, currency_out, amount_in, currency_in, note, created_by, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $2::date + time '15:00') RETURNING id`,
+      [tenantId, d, acc[from], acc[to], fromCents(out), fc, fromCents(inn), tc, note, validator])).rows[0].id as string;
+    const l = await lines(d, [{ account: to, debit: inn, ccy: tc, label: `Depuis ${from}` }, { account: from, credit: out, ccy: fc, label: `Vers ${to}` }]);
+    await entry(d, 'CA', fc === tc ? `Virement ${from} → ${to}` : `Change ${fc} → ${tc} (${from} → ${to})`, 'transfer', id, validator, l.json);
+    return 1;
+  };
+  const usdCash = await balanceAt(acc['5711'], day(20));
+  let transfers = await transfer(20, '5711', '5211', (usdCash / 2n / 10000n) * 10000n, (usdCash / 2n / 10000n) * 10000n, 'Dépôt hebdomadaire à la banque');
+  const r = await rateOn(day(8));
+  const chg = 5000n; // 50 USD
+  transfers += await transfer(8, '5711', '5712', chg, (convert(chg, 'USD', 'CDF', toMicro(r.rate)) / 100000n) * 100000n - 100000n, 'Change au bureau de change du marché');
+
+  // Arrêtés de caisse du jour : CDF juste, USD avec un petit manquant justifié.
+  for (const [code, diff, note] of [['5712', 0n, null], ['5711', -100n, 'Billet de 1 USD déchiré refusé par la banque']] as [string, bigint, string | null][]) {
+    const ccy: Currency = code === '5711' ? 'USD' : 'CDF';
+    const expected = await balanceAt(acc[code], today);
+    if (expected + diff < 0n) continue;
+    const id = (await c.query(`SELECT gen_random_uuid() AS id`)).rows[0].id as string;
+    let eid: string | null = null;
+    if (diff !== 0n) {
+      const l = await lines(today, [{ account: '6581', debit: -diff, ccy, label: note! }, { account: code, credit: -diff, ccy, label: 'Manquant constaté' }]);
+      eid = await entry(today, 'CA', `Arrêté de caisse ${code} — manquant`, 'cash_count', id, requester, l.json);
+    }
+    await c.query(
+      `INSERT INTO cash_counts(id, tenant_id, treasury_account_id, count_date, currency, expected, counted, note, entry_id, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [id, tenantId, acc[code], today, ccy, fromCents(expected), fromCents(expected + diff), note, eid, requester]);
+  }
+  return { expenses: created, transfers };
 }
 
 const client = new pg.Client({ connectionString: url });
@@ -350,8 +502,11 @@ try {
         inscr: ['15', 'USD'], bulletin: ['12000', 'CDF'],
         minerval: { maternelle: ['150000', 'CDF'], primaire: ['180000', 'CDF'] },
       }, 'comptable@colombe.demo', 'directeur@colombe.demo');
+    const accounting = s.slug === 'les-batisseurs'
+      ? await seedAccounting(client, t.id, 99, 'caissier@batisseurs.demo', 'comptable@batisseurs.demo')
+      : await seedAccounting(client, t.id, 77, 'comptable@colombe.demo', 'directeur@colombe.demo');
     await client.query(
-      `INSERT INTO audit_log(tenant_id, scope, action, details) VALUES ($1, 'system', 'demo.seeded', $2)`, [t.id, JSON.stringify({ ...acad, ...fin })],
+      `INSERT INTO audit_log(tenant_id, scope, action, details) VALUES ($1, 'system', 'demo.seeded', $2)`, [t.id, JSON.stringify({ ...acad, ...fin, ...accounting })],
     );
   }
   await client.query('COMMIT');

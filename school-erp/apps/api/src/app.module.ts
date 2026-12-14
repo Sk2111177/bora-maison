@@ -6,6 +6,10 @@ import { ClassesService } from './academics/classes.service.js';
 import { EnrollmentsService } from './academics/enrollments.service.js';
 import { StudentsService } from './academics/students.service.js';
 import { YearsService } from './academics/years.service.js';
+import { AccountingController } from './accounting/accounting.controller.js';
+import { AccountingService } from './accounting/accounting.service.js';
+import { ExpensesService } from './accounting/expenses.service.js';
+import { TreasuryService } from './accounting/treasury.service.js';
 import { AccessGuard } from './auth/access.guard.js';
 import { AuthController } from './auth/auth.controller.js';
 import { AuthService } from './auth/auth.service.js';
@@ -31,7 +35,7 @@ export class AppModule {
     return {
       module: AppModule,
       controllers: [HealthController, AuthController, SchoolController, PlatformController, AcademicsController,
-        FinanceController, PublicReceiptController],
+        FinanceController, PublicReceiptController, AccountingController],
       providers: [
         { provide: CONFIG, useValue: config },
         DbService,
@@ -45,6 +49,9 @@ export class AppModule {
         RatesService,
         FeesService,
         PaymentsService,
+        AccountingService,
+        TreasuryService,
+        ExpensesService,
         { provide: APP_GUARD, useClass: AccessGuard },
         { provide: APP_FILTER, useClass: AllErrorsFilter },
       ],

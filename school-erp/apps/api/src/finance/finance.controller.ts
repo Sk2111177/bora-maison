@@ -28,6 +28,7 @@ const FeeTypeSchema = z.object({
   name: z.string().trim().min(2).max(80),
   sortOrder: z.number().int().min(0).max(10000).optional(),
   isActive: z.boolean().optional(),
+  revenueAccountId: zUuid.nullable().optional(),
 }).strict();
 const ScheduleSchema = z.object({
   academicYearId: zUuid,
@@ -65,6 +66,7 @@ const PaymentSchema = z.object({
   notes: zOptText(1000),
   allocations: z.array(z.object({ chargeId: zUuid, amount: zAmount }).strict()).max(100).optional(),
   clientRef: zUuid.optional(),
+  treasuryAccountId: zUuid.nullable().optional(),
 }).strict();
 const YearQuery = z.object({ yearId: zUuid.optional() });
 const JournalQuery = z.object({

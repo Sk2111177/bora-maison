@@ -25,9 +25,7 @@ export class AllErrorsFilter implements ExceptionFilter {
 
     const pgErr = exception as { code?: string; constraint?: string; hint?: string };
     const mapped = pgErr && typeof pgErr.code === 'string'
-      ? (pgErr.hint === 'YEAR_CLOSED'
-          ? { status: 409, code: 'YEAR_CLOSED', message: "L'année scolaire est clôturée" }
-          : mapPg(pgErr.code))
+      ? ((pgErr.hint && HINTS[pgErr.hint]) || mapPg(pgErr.code))
       : null;
     if (mapped) {
       res.status(mapped.status).json({ statusCode: mapped.status, code: mapped.code, message: mapped.message, requestId });
@@ -38,6 +36,18 @@ export class AllErrorsFilter implements ExceptionFilter {
     res.status(500).json({ statusCode: 500, code: 'INTERNAL_ERROR', message: 'Erreur interne', requestId });
   }
 }
+
+/** Erreurs métier levées par la base (HINT des exceptions PL/pgSQL). */
+const HINTS: Record<string, { status: number; code: string; message: string }> = {
+  YEAR_CLOSED: { status: 409, code: 'YEAR_CLOSED', message: "L'année scolaire est clôturée" },
+  PERIOD_LOCKED: { status: 409, code: 'PERIOD_LOCKED', message: 'Cette date se trouve dans une période comptable clôturée' },
+  NO_TREASURY_ACCOUNT: { status: 409, code: 'NO_TREASURY_ACCOUNT', message: 'Aucune caisse active pour ce mode de paiement et cette devise : créez-la dans le plan comptable.' },
+  MISSING_ACCOUNT: { status: 409, code: 'MISSING_ACCOUNT', message: 'Un compte système manque dans le plan comptable' },
+  UNBALANCED: { status: 400, code: 'UNBALANCED', message: "L'écriture n'est pas équilibrée (débit ≠ crédit)" },
+  CURRENCY_MISMATCH: { status: 400, code: 'CURRENCY_MISMATCH', message: "La devise ne correspond pas à celle de la caisse" },
+  BASE_CURRENCY_LOCKED: { status: 409, code: 'BASE_CURRENCY_LOCKED', message: 'La devise de référence ne peut plus changer : des paiements ou écritures existent déjà.' },
+  NOT_POSTED: { status: 500, code: 'NOT_POSTED', message: "Opération refusée : l'écriture comptable correspondante manque" },
+};
 
 function mapPg(code: string) {
   switch (code) {

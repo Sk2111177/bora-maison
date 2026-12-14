@@ -7,7 +7,7 @@ import { fmtDay, Pill, type Level, type Section, type Year } from '@/lib/academi
 import { money, parseAmount, type Currency } from '@/lib/finance';
 import { useSchool } from '@/lib/school';
 
-interface FeeType { id: string; code: string; name: string; sort_order: number; is_active: boolean }
+interface FeeType { id: string; code: string; name: string; sort_order: number; is_active: boolean; revenue_account_id: string | null }
 interface Schedule {
   id: string; fee_type_id: string; level_id: string | null; section_id: string | null; label: string; amount: string; currency: Currency;
   due_date: string | null; is_active: boolean; fee_type_name: string; level_name: string | null; section_name: string | null; charge_count: number;
@@ -25,6 +25,14 @@ export default function FeesPage() {
   const [rows, setRows] = useState<Schedule[] | null>(null);
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [income, setIncome] = useState<{ id: string; code: string; name: string; system_role: string | null }[]>([]);
+  useEffect(() => {
+    if (can('school.accounting.read')) {
+      api<{ accounts: { id: string; code: string; name: string; kind: string; is_active: boolean; system_role: string | null }[] }>('/school/accounting/accounts', { tenantId: t })
+        .then((r) => setIncome(r.accounts.filter((a) => a.kind === 'income' && a.is_active && (!a.system_role || a.system_role === 'fees_income'))))
+        .catch(() => undefined);
+    }
+  }, [t, can]);
 
   const loadRefs = useCallback(() => {
     api<FeeType[]>('/school/fee-types', { tenantId: t }).then(setTypes).catch(() => undefined);
@@ -124,11 +132,18 @@ export default function FeesPage() {
         </div>
       )}>
         {types.length === 0 ? <p className="text-sm text-slate-600">Aucun type de frais. « Charger les types proposés » ajoute : inscription, minerval, bulletin, examen, uniforme.</p> : (
-          <Table head={['Code', 'Nom', 'Statut']}>
+          <Table head={['Code', 'Nom', ...(income.length ? ['Compte de produits'] : []), 'Statut']}>
             {types.map((ft) => (
               <tr key={ft.id}>
                 <Td className="font-mono text-xs">{ft.code}</Td>
                 <Td>{ft.name}</Td>
+                {income.length > 0 && <Td>
+                  <Select value={ft.revenue_account_id ?? ''} disabled={!w || !can('school.fees.update')} className="min-w-56" aria-label={`Compte de produits ${ft.name}`}
+                    onChange={(e) => run(() => patch(`/school/fee-types/${ft.id}`, { revenueAccountId: e.target.value || null }), () => 'Compte de produits mis à jour (encaissements futurs).')}>
+                    <option value="">{(() => { const d = income.find((a) => a.system_role === 'fees_income'); return d ? `Par défaut — ${d.code} ${d.name}` : 'Par défaut'; })()}</option>
+                    {income.filter((a) => !a.system_role).map((a) => <option key={a.id} value={a.id}>{a.code} {a.name}</option>)}
+                  </Select>
+                </Td>}
                 <Td>{w && can('school.fees.update') ? (
                   <button className="text-sm text-brand-700 hover:underline" onClick={() => run(() => patch(`/school/fee-types/${ft.id}`, { isActive: !ft.is_active }), () => 'Type mis à jour.')}>
                     {ft.is_active ? 'Actif — désactiver' : 'Inactif — réactiver'}

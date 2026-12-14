@@ -102,6 +102,14 @@ function PaymentForm({ account, rate, tenantId, onChangeStudent, onDone, onReloa
   const [payerName, setPayerName] = useState('');
   const [paidOn, setPaidOn] = useState('');
   const [clientRef, setClientRef] = useState(newRef);
+  const [treasury, setTreasury] = useState('');
+  const [treasuries, setTreasuries] = useState<{ id: string; code: string; name: string; currency: Currency; treasury_kind: string; is_default_treasury: boolean }[]>([]);
+  useEffect(() => {
+    api<typeof treasuries>('/school/treasury/options', { tenantId }).then(setTreasuries).catch(() => undefined);
+  }, [tenantId]);
+  const kind = method === 'mobile_money' ? 'mobile_money' : method === 'bank_transfer' || method === 'cheque' ? 'bank' : 'cash';
+  const choices = treasuries.filter((x) => x.currency === currency && x.treasury_kind === kind);
+  useEffect(() => { setTreasury(''); }, [currency, method]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -139,6 +147,7 @@ function PaymentForm({ account, rate, tenantId, onChangeStudent, onDone, onReloa
           ...(reference.trim() ? { reference: reference.trim() } : {}),
           ...(payerName.trim() ? { payerName: payerName.trim() } : {}),
           ...(paidOn ? { paidOn } : {}),
+          ...(treasury ? { treasuryAccountId: treasury } : {}),
         },
       });
       onDone(r.payment.id);
@@ -209,6 +218,14 @@ function PaymentForm({ account, rate, tenantId, onChangeStudent, onDone, onReloa
                 <Input value={reference} onChange={(e) => setReference(e.target.value)} maxLength={120} />
               </Field>
             </div>
+            {choices.length > 1 && (
+              <Field label="Caisse / compte qui reçoit" hint="Par défaut : le compte principal du mode et de la devise">
+                <Select value={treasury} onChange={(e) => setTreasury(e.target.value)}>
+                  <option value="">{choices.find((x) => x.is_default_treasury)?.name ?? 'Compte par défaut'}</option>
+                  {choices.filter((x) => !x.is_default_treasury).map((x) => <option key={x.id} value={x.id}>{x.code} {x.name}</option>)}
+                </Select>
+              </Field>
+            )}
             <Field label="Versé par" hint="Facultatif : nom du parent ou de la personne">
               <Input value={payerName} onChange={(e) => setPayerName(e.target.value)} maxLength={200} />
             </Field>

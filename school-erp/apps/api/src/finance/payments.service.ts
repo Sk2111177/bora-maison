@@ -27,6 +27,8 @@ export interface PaymentInput {
   /** Répartition explicite (montants dans la devise du paiement). Sinon : frais les plus anciens d'abord. */
   allocations?: { chargeId: string; amount: string }[];
   clientRef?: string;
+  /** Caisse / compte qui reçoit l'argent (sinon : compte par défaut du mode et de la devise). */
+  treasuryAccountId?: string | null;
 }
 
 interface OpenCharge { id: string; label: string; currency: Currency; balance: bigint }
@@ -134,6 +136,12 @@ export class PaymentsService {
       if (x.currency !== base) await micro();
       const fx = rate as RateRow | null;
 
+      if (x.treasuryAccountId) {
+        const t = await one(c, `SELECT currency, is_active, treasury_kind FROM ledger_accounts WHERE id = $1`, [x.treasuryAccountId], 'Caisse');
+        if (!t.treasury_kind || !t.is_active || t.currency !== x.currency) {
+          throw new BadRequestException({ code: 'INVALID_TREASURY', message: `Choisissez une caisse active en ${x.currency}` });
+        }
+      }
       const amountRef = convert(amount, x.currency, base, fx ? toMicro(fx.rate) : null);
       const year = paidOn.slice(0, 4);
       const n = (await c.query(`SELECT app_next_counter($1) AS n`, [`receipt:${year}`])).rows[0].n;
@@ -141,11 +149,11 @@ export class PaymentsService {
       const p = (await c.query(
         `INSERT INTO payments(tenant_id, receipt_no, student_id, paid_on, amount, currency, method, reference, payer_name, notes,
                               reference_currency, amount_reference, fx_usd_cdf, fx_rate_id, fx_rate_date, fx_rate_source,
-                              client_ref, verify_token, created_by)
-         VALUES (app_tenant_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id`,
+                              client_ref, verify_token, created_by, treasury_account_id)
+         VALUES (app_tenant_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) RETURNING id`,
         [receiptNo, x.studentId, paidOn, fromCents(amount), x.currency, x.method, x.reference ?? null, x.payerName ?? null, x.notes ?? null,
          base, fromCents(amountRef), fx?.rate ?? null, fx?.id ?? null, fx?.rate_date ?? null, fx?.source ?? null,
-         x.clientRef ?? null, randomBytes(18).toString('base64url'), ctx.userId],
+         x.clientRef ?? null, randomBytes(18).toString('base64url'), ctx.userId, x.treasuryAccountId ?? null],
       )).rows[0];
       for (const a of allocs) {
         await c.query(
@@ -153,6 +161,8 @@ export class PaymentsService {
           [p.id, a.chargeId, fromCents(a.amount), fromCents(a.applied)],
         );
       }
+      // Écriture comptable dans la même transaction (contrôlée par la base à la validation).
+      await c.query(`SELECT acc_post_payment($1)`, [p.id]);
       await audit(c, ctx, {
         action: 'school.payment.created', entityType: 'payment', entityId: p.id,
         details: { receipt_no: receiptNo, student_id: x.studentId, student: fullName(student), amount: fromCents(amount), currency: x.currency,
@@ -212,6 +222,7 @@ export class PaymentsService {
         throw new ForbiddenException({ code: 'SELF_CANCEL_FORBIDDEN', message: 'Vous ne pouvez pas annuler un paiement que vous avez encaissé : demandez à un responsable.' });
       }
       await c.query(`UPDATE payments SET status = 'cancelled', cancel_reason = $2, cancelled_by = $3, cancelled_at = now() WHERE id = $1`, [id, reason, ctx.userId]);
+      await c.query(`SELECT acc_post_payment_cancel($1)`, [id]);
       await audit(c, ctx, { action: 'school.payment.cancelled', entityType: 'payment', entityId: id, reason,
         details: { receipt_no: p.receipt_no, amount: p.amount, currency: p.currency } });
       return this.load(c, id);

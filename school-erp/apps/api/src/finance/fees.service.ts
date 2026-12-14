@@ -11,7 +11,7 @@ export const SUGGESTED_FEE_TYPES: [string, string][] = [
   ['EXAMEN', 'Frais d\'examen'], ['UNIFORME', 'Uniforme'],
 ];
 
-export interface FeeTypeInput { code: string; name: string; sortOrder?: number; isActive?: boolean }
+export interface FeeTypeInput { code: string; name: string; sortOrder?: number; isActive?: boolean; revenueAccountId?: string | null }
 export interface ScheduleInput {
   academicYearId: string; feeTypeId: string; levelId?: string | null; sectionId?: string | null;
   label: string; amount: string; currency: Currency; dueDate?: string | null; isActive?: boolean;
@@ -57,11 +57,17 @@ export class FeesService {
 
   createType(ctx: RequestContext, x: FeeTypeInput) {
     return this.tx(ctx, async (c) => {
-      const row = (await c.query(
-        `INSERT INTO fee_types(tenant_id, code, name, sort_order)
-         VALUES (app_tenant_id(), $1, $2, coalesce($3, (SELECT coalesce(max(sort_order), 0) + 10 FROM fee_types))) RETURNING *`,
-        [x.code, x.name, x.sortOrder ?? null],
+      if (x.revenueAccountId) await assertIncomeAccount(c, x.revenueAccountId);
+      let row = (await c.query(
+        `INSERT INTO fee_types(tenant_id, code, name, sort_order, revenue_account_id)
+         VALUES (app_tenant_id(), $1, $2, coalesce($3, (SELECT coalesce(max(sort_order), 0) + 10 FROM fee_types)), $4) RETURNING *`,
+        [x.code, x.name, x.sortOrder ?? null, x.revenueAccountId ?? null],
       )).rows[0];
+      if (!x.revenueAccountId) {
+        // Inscription / minerval : comptes 7061 / 7062 par défaut.
+        await c.query(`SELECT app_seed_tenant_accounts(app_tenant_id())`);
+        row = (await c.query(`SELECT * FROM fee_types WHERE id = $1`, [row.id])).rows[0];
+      }
       await audit(c, ctx, { action: 'school.fee_type.created', entityType: 'fee_type', entityId: row.id, details: { ...x } });
       return row;
     });
@@ -70,10 +76,12 @@ export class FeesService {
   updateType(ctx: RequestContext, id: string, x: Partial<FeeTypeInput>) {
     return this.tx(ctx, async (c) => {
       await one(c, `SELECT id FROM fee_types WHERE id = $1`, [id], 'Type de frais');
+      if (x.revenueAccountId) await assertIncomeAccount(c, x.revenueAccountId);
       const row = (await c.query(
-        `UPDATE fee_types SET name = coalesce($2, name), sort_order = coalesce($3, sort_order), is_active = coalesce($4, is_active)
+        `UPDATE fee_types SET name = coalesce($2, name), sort_order = coalesce($3, sort_order), is_active = coalesce($4, is_active),
+                revenue_account_id = CASE WHEN $5 THEN $6::uuid ELSE revenue_account_id END
           WHERE id = $1 RETURNING *`,
-        [id, x.name ?? null, x.sortOrder ?? null, x.isActive ?? null],
+        [id, x.name ?? null, x.sortOrder ?? null, x.isActive ?? null, x.revenueAccountId !== undefined, x.revenueAccountId ?? null],
       )).rows[0];
       await audit(c, ctx, { action: 'school.fee_type.updated', entityType: 'fee_type', entityId: id, details: { ...x } });
       return row;
@@ -89,6 +97,7 @@ export class FeesService {
           [code, name, (i + 1) * 10],
         )).rowCount ?? 0;
       }
+      if (created) await c.query(`SELECT app_seed_tenant_accounts(app_tenant_id())`);
       if (created) await audit(c, ctx, { action: 'school.fee_type.defaults_loaded', entityType: 'fee_type', details: { created } });
       return { created };
     });
@@ -259,5 +268,13 @@ export function assertAmount(v: string) {
     if (toCents(v) <= 0n) throw new Error();
   } catch {
     throw new BadRequestException({ code: 'INVALID_AMOUNT', message: 'Montant invalide (nombre positif, 2 décimales au plus)' });
+  }
+}
+
+/** Compte de produits (classe 7) actif de l'école. */
+async function assertIncomeAccount(c: DbClient, id: string) {
+  const a = (await c.query(`SELECT kind, is_active FROM ledger_accounts WHERE id = $1`, [id])).rows[0];
+  if (!a || a.kind !== 'income' || !a.is_active) {
+    throw new BadRequestException({ code: 'INVALID_ACCOUNT', message: 'Choisissez un compte de produits (classe 7) actif' });
   }
 }

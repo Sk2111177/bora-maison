@@ -246,6 +246,92 @@ date, le montant, l'initiale du nom et le prénom de l'élève, et le statut.
 | Annuler un paiement | `school.payments.cancel` **et** ne pas en être l'auteur | propriétaire, directeur, comptable |
 | Exporter journal et impayés | `school.payments.export` | propriétaire, directeur, comptable |
 
+## Schéma de la base (Phase 4 — comptabilité, migration `0006_accounting.sql`)
+
+| Table | Rôle |
+|---|---|
+| `ledger_accounts` | Plan comptable de l'école : numéro (unique par école), intitulé, classe (1er chiffre), nature (actif, passif, capitaux, produit, charge). Les comptes de **trésorerie** (classe 5) ont un type (caisse, banque, mobile money) et **une seule devise**. Rôles système : `fees_income` (7068), `fx_gain` (776), `fx_loss` (676), `cash_over` (7581), `cash_short` (6581). Numéro, nature et devise immuables ; jamais supprimé (désactivation). |
+| `journal_entries` | Écriture : numéro `AAAA-NNNNNN` sans trou par école et par année, date, journal (CA, BQ, MM, VI, OD), libellé, devise de référence, origine (`payment`, `expense`, `transfer`, `cash_count`, `manual` et leurs annulations), lien vers l'écriture contre-passée (une seule contre-passation par écriture), motif. **Ajout seul.** |
+| `journal_lines` | Lignes : compte, débit **ou** crédit dans la devise d'origine, taux USD/CDF, débit/crédit en devise de référence. **Ajout seul.** |
+| `accounting_settings` | Date de clôture (`locked_until`) : aucune écriture datée de cette période. |
+| `expenses` | Dépenses : demande (`pending`) → validation / rejet par **une autre personne** (contrainte en base `decided_by <> requested_by`) → annulation éventuelle par contre-passation. Contre-valeur et taux figés à la validation. Transitions contrôlées par déclencheur. |
+| `treasury_transfers` | Virements entre comptes de trésorerie, y compris change : montant envoyé et montant réellement reçu, chacun dans sa devise. |
+| `cash_counts` | Arrêtés de caisse : solde théorique, montant compté, écart (colonne calculée), justification obligatoire si écart, écriture associée. Ajout seul. |
+
+Colonnes ajoutées : `payments.treasury_account_id` (caisse choisie à
+l'encaissement, immuable) et `fee_types.revenue_account_id` (inscription →
+7061, minerval → 7062, sinon 7068).
+
+### Garanties apportées par la base (pas seulement par l'API)
+
+- **Équilibre** : déclencheurs de contrainte `DEFERRABLE INITIALLY DEFERRED`
+  sur `journal_entries` et `journal_lines` ; à la validation de la transaction,
+  chaque écriture a au moins 2 lignes et `Σ débit_réf = Σ crédit_réf > 0`,
+  sinon `COMMIT` échoue (HINT `UNBALANCED`).
+- **Paiement ⇒ écriture** : déclencheur différé sur `payments` : un paiement
+  sans écriture `payment`, ou annulé sans écriture `payment_cancel`, fait
+  échouer la transaction (HINT `NOT_POSTED`).
+- **Devise des caisses** : une ligne sur un compte de trésorerie doit être dans
+  la devise du compte (HINT `CURRENCY_MISMATCH`) ; une ligne dans la devise de
+  référence a des montants identiques ; une ligne convertie garde son taux.
+- **Clôture** : `INSERT` d'une écriture datée ≤ `locked_until` refusé (HINT
+  `PERIOD_LOCKED`) — encaissements antidatés compris.
+- **Devise de référence** figée dès qu'il existe un paiement ou une écriture
+  (déclencheur `SECURITY DEFINER` sur `tenants`, HINT `BASE_CURRENCY_LOCKED`).
+- Le filtre d'erreurs de l'API traduit ces HINT en réponses 400 / 409 lisibles.
+
+### Fonctions SQL
+
+- `acc_create_entry(tenant, date, journal, libellé, origine, id_origine,
+  contre-passée, motif, utilisateur, lignes jsonb)` : numérote et insère.
+- `acc_reverse_entry(...)` : recopie les lignes en inversant débit et crédit.
+- `acc_post_payment(paiement)` : débit de la caisse (contre-valeur figée du
+  paiement), crédit du compte de produits de chaque frais réglé (même taux) ;
+  l'écart d'arrondi éventuel va en 776 ou 676. Caisse : celle choisie, sinon
+  la caisse par défaut du mode (espèces / autre → caisse, mobile money →
+  mobile money, virement / chèque → banque) et de la devise.
+- `acc_post_payment_cancel(paiement)` : contre-passation datée du jour de
+  l'annulation.
+- `app_seed_tenant_accounts(tenant)` : plan comptable par défaut, appelé par
+  `app_seed_tenant_roles` à la création de chaque école. La migration a créé
+  le plan des écoles existantes et **les écritures de tous les paiements déjà
+  enregistrés** (reprise).
+
+### Conversions
+
+Les états sont en devise de référence. Une écriture dans l'autre devise est
+convertie ligne par ligne au taux de sa date (même règle d'arrondi que
+`money.ts`) ; la différence d'arrondi entre débits et crédits convertis est
+passée en 776 / 676. Un change USD ↔ CDF enregistre le montant réellement
+obtenu : l'écart avec le taux du jour est un gain ou une perte de change.
+
+### Contrôles applicatifs
+
+- Dépense validée, virement, annulation d'un virement : **solde suffisant**
+  sur la caisse qui paie, vérifié après verrouillage de la ligne du compte
+  (`SELECT … FOR UPDATE`) : deux validations simultanées ne peuvent pas vider
+  deux fois la même caisse. Les virements verrouillent les deux comptes dans
+  un ordre fixe (pas d'interblocage).
+- Idempotence (`clientRef`) des dépenses et des virements, comme les
+  paiements (verrous consultatifs, espaces 5 et 6).
+- Seules les écritures manuelles se contre-passent directement ; les autres
+  se corrigent depuis leur opération d'origine (`SOURCE_MANAGED`).
+
+### Permissions
+
+| Action | Permission | Rôles par défaut |
+|---|---|---|
+| Consulter journal, grand livre, balance, résultat, plan | `school.accounting.read` | propriétaire, directeur, comptable |
+| Écritures manuelles et contre-passations | `school.accounting.create` | idem |
+| Plan comptable, caisses par défaut, clôture | `school.accounting.manage` | idem |
+| Exports comptables | `school.accounting.export` | idem |
+| Soldes et mouvements des caisses | `school.treasury.read` | + caissier |
+| Virements et change | `school.treasury.transfer` | propriétaire, directeur, comptable |
+| Arrêté de caisse | `school.treasury.count` | + caissier |
+| Consulter / demander une dépense | `school.expenses.read` / `.create` | + caissier |
+| Valider ou rejeter (jamais sa propre demande) | `school.expenses.validate` | propriétaire, directeur, comptable |
+| Annuler une dépense validée | `school.expenses.cancel` | propriétaire, directeur, comptable |
+
 ## Règles pour les phases suivantes
 
 Toute nouvelle table propre à une école doit :
@@ -269,5 +355,5 @@ Finances (phases 3-4) — principes déjà arrêtés :
 - clés d'idempotence uniques par école pour les paiements (fait en Phase 3) ;
   paiements hors ligne en statut « en attente » jusqu'à confirmation du
   serveur (Phase 8).
-- Phase 4 : chaque paiement valide et chaque annulation devront produire une
-  écriture équilibrée (la Phase 3 n'en produit pas encore).
+- chaque paiement valide et chaque annulation produisent une écriture
+  équilibrée (fait en Phase 4, contrôlé par la base).

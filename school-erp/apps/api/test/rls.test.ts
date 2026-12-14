@@ -316,11 +316,16 @@ describe('RLS — Phase 3 : taux, frais, paiements', () => {
       p3[`r${s}`] = (await c.query(`INSERT INTO exchange_rates(tenant_id, rate_date, rate, source, created_by) VALUES ($1, '2025-10-01', 2800, 'BCC', $2) RETURNING id`, [t, ids[`u${s}`]])).rows[0].id;
       p3[`ft${s}`] = (await c.query(`INSERT INTO fee_types(tenant_id, code, name) VALUES ($1, 'MINERVAL', 'Minerval') RETURNING id`, [t])).rows[0].id;
       p3[`ch${s}`] = (await c.query(`INSERT INTO student_charges(tenant_id, student_id, fee_type_id, label, amount, currency) VALUES ($1, $2, $3, 'Minerval', 100, 'USD') RETURNING id`, [t, st, p3[`ft${s}`]])).rows[0].id;
+      await c.query('BEGIN');
       p3[`p${s}`] = (await c.query(
         `INSERT INTO payments(tenant_id, receipt_no, student_id, paid_on, amount, currency, method, reference_currency, amount_reference, verify_token, created_by)
          VALUES ($1, '2025-000001', $2, '2025-10-01', 40, 'USD', 'cash', 'USD', 40, $3, $4) RETURNING id`,
         [t, st, `token-${s}-xxxxxxxxxxxxxxxxxxxx`, ids[`u${s}`]])).rows[0].id;
       await c.query(`INSERT INTO payment_allocations(tenant_id, payment_id, charge_id, amount, applied_amount) VALUES ($1, $2, $3, 40, 40)`, [t, p3[`p${s}`], p3[`ch${s}`]]);
+      // Phase 4 : tout paiement a son écriture (contrôlé par la base).
+      await c.query(`SELECT app_seed_tenant_accounts($1)`, [t]);
+      await c.query(`SELECT acc_post_payment($1)`, [p3[`p${s}`]]);
+      await c.query('COMMIT');
     }
     } finally {
       await c.end();
@@ -375,6 +380,112 @@ describe('RLS — Phase 3 : taux, frais, paiements', () => {
       assert.equal(r.length, 1);
       assert.equal(r[0].student, 'E. Test');
       assert.equal((await c.query(`SELECT * FROM public_verify_receipt('token')`)).rows.length, 0);
+    });
+  });
+});
+
+describe('RLS — Phase 4 : comptabilité', () => {
+  const p4: Record<string, string> = {};
+
+  before(async () => {
+    const c = ownerClient();
+    await c.connect();
+    try {
+      for (const s of ['a', 'b']) {
+        const t = ids[`t${s}`];
+        const acc = async (code: string) => (await c.query(`SELECT id FROM ledger_accounts WHERE tenant_id = $1 AND code = $2`, [t, code])).rows[0].id;
+        p4[`cash${s}`] = await acc('5711');
+        p4[`cashCdf${s}`] = await acc('5712');
+        p4[`exp${s}`] = await acc('6047');
+        p4[`e${s}`] = (await c.query(`SELECT id FROM journal_entries WHERE tenant_id = $1 AND source_type = 'payment' LIMIT 1`, [t])).rows[0].id;
+      }
+    } finally {
+      await c.end();
+    }
+  });
+
+  const TABLES = ['ledger_accounts', 'accounting_settings', 'journal_entries', 'journal_lines', 'expenses', 'treasury_transfers', 'cash_counts'];
+
+  test('chaque école ne voit que son plan comptable et ses écritures', async () => {
+    for (const s of ['a', 'b']) {
+      await asApp({ tenant: ids[`t${s}`], user: ids[`u${s}`] }, async (c) => {
+        for (const t of TABLES) {
+          const r = (await c.query(`SELECT count(*)::int AS n, count(*) FILTER (WHERE tenant_id <> $1)::int AS other FROM ${t}`, [ids[`t${s}`]])).rows[0];
+          assert.equal(r.other, 0, `${t} : aucune ligne d'une autre école`);
+        }
+        assert.equal((await c.query(`SELECT count(*)::int AS n FROM ledger_accounts`)).rows[0].n, 34);
+      });
+    }
+    await asApp({ scope: 'public' }, async (c) => {
+      for (const t of TABLES) assert.equal((await c.query(`SELECT count(*)::int AS n FROM ${t}`)).rows[0].n, 0, `${t} sans contexte`);
+    });
+  });
+
+  test("impossible d'écrire dans la comptabilité d'une autre école ou d'utiliser ses comptes", async () => {
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('42501', c.query(
+        `INSERT INTO ledger_accounts(tenant_id, code, name, kind) VALUES ($1, '6999', 'Intrus', 'expense')`, [ids.tb]));
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      // Ligne de A sur un compte de B : clé étrangère composite (compte invisible).
+      await expectPgError('23503', c.query(
+        `INSERT INTO journal_lines(tenant_id, entry_id, line_no, account_id, debit, currency, debit_base) VALUES ($1, $2, 9, $3, 1, 'USD', 1)`,
+        [ids.ta, p4.ea, p4.cashb]));
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('42501', c.query(`SELECT acc_create_entry($1, '2025-10-02', 'OD', 'Intrus', 'manual', NULL, NULL, NULL, $2, $3::jsonb)`,
+        [ids.tb, ids.ua, JSON.stringify([{ account_id: p4.expb, debit: 1, currency: 'USD', debit_base: 1 }, { account_id: p4.cashb, credit: 1, currency: 'USD', credit_base: 1 }])]));
+    });
+  });
+
+  test('écritures en ajout seul : ni modification ni suppression', async () => {
+    for (const sql of [`UPDATE journal_entries SET label = 'x' WHERE id = $1`, `DELETE FROM journal_entries WHERE id = $1`,
+      `UPDATE journal_lines SET debit = debit + 1 WHERE entry_id = $1`, `DELETE FROM journal_lines WHERE entry_id = $1`]) {
+      await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+        await expectPgError('42501', c.query(sql, [p4.ea]));
+      });
+    }
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('42501', c.query(`UPDATE ledger_accounts SET currency = 'CDF' WHERE id = $1`, [p4.casha]));
+    });
+  });
+
+  test('une écriture déséquilibrée est refusée par la base', async () => {
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await c.query(`SELECT acc_create_entry($1, '2025-10-02', 'OD', 'Bancale', 'manual', NULL, NULL, NULL, $2, $3::jsonb)`,
+        [ids.ta, ids.ua, JSON.stringify([{ account_id: p4.expa, debit: 10, currency: 'USD', debit_base: 10 }, { account_id: p4.casha, credit: 9, currency: 'USD', credit_base: 9 }])]);
+      await assert.rejects(c.query('SET CONSTRAINTS ALL IMMEDIATE'), (e: any) => e.hint === 'UNBALANCED');
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      // Une seule ligne : refusée aussi.
+      await c.query(`INSERT INTO journal_entries(tenant_id, entry_no, entry_date, journal, label, base_currency, source_type) VALUES ($1, '2025-999999', '2025-10-02', 'OD', 'Vide', 'USD', 'manual')`, [ids.ta]);
+      await assert.rejects(c.query('SET CONSTRAINTS ALL IMMEDIATE'), (e: any) => e.hint === 'UNBALANCED');
+    });
+  });
+
+  test('une caisse USD ne reçoit pas de ligne en CDF ; contre-valeur obligatoire', async () => {
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await assert.rejects(c.query(`SELECT acc_create_entry($1, '2025-10-02', 'OD', 'Devise', 'manual', NULL, NULL, NULL, $2, $3::jsonb)`,
+        [ids.ta, ids.ua, JSON.stringify([{ account_id: p4.casha, debit: 2800, currency: 'CDF', fx: 2800, debit_base: 1 }, { account_id: p4.expa, credit: 1, currency: 'USD', credit_base: 1 }])]),
+      (e: any) => e.hint === 'CURRENCY_MISMATCH');
+    });
+  });
+
+  test('un paiement sans écriture est refusé à la validation de la transaction', async () => {
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await c.query(
+        `INSERT INTO payments(tenant_id, receipt_no, student_id, paid_on, amount, currency, method, reference_currency, amount_reference, verify_token, created_by)
+         VALUES ($1, '2025-000077', (SELECT id FROM students LIMIT 1), '2025-10-01', 1, 'USD', 'cash', 'USD', 1, 'nopost-xxxxxxxxxxxxxxxxxxxx', $2)`, [ids.ta, ids.ua]);
+      await assert.rejects(c.query('SET CONSTRAINTS ALL IMMEDIATE'), (e: any) => e.hint === 'NOT_POSTED');
+    });
+  });
+
+  test('période clôturée : aucune écriture datée de cette période', async () => {
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await c.query(`UPDATE accounting_settings SET locked_until = '2025-12-31'`);
+      await assert.rejects(c.query(`SELECT acc_create_entry($1, '2025-10-02', 'OD', 'Tardive', 'manual', NULL, NULL, NULL, $2, $3::jsonb)`,
+        [ids.ta, ids.ua, JSON.stringify([{ account_id: p4.expa, debit: 1, currency: 'USD', debit_base: 1 }, { account_id: p4.casha, credit: 1, currency: 'USD', credit_base: 1 }])]),
+      (e: any) => e.hint === 'PERIOD_LOCKED');
     });
   });
 });
