@@ -1,7 +1,7 @@
 # Validation de la Phase 2 — élèves, inscriptions, classes, années scolaires
 
-Résultat : `npm test` → **80 tests, 80 réussis, 0 échec** (43 de la Phase 1,
-qui passent toujours, + 37 nouveaux), sur PostgreSQL 16 réel, sans simulation
+Résultat : `npm test` → **88 tests, 88 réussis, 0 échec** (43 de la Phase 1,
+qui passent toujours, + 45 nouveaux), sur PostgreSQL 16 réel, sans simulation
 de base de données.
 
 ## Correspondance avec le cahier de tests (section J)
@@ -43,6 +43,16 @@ de base de données.
 - statistiques par niveau et par sexe (les départs comptés à part) ;
 - exports CSV : BOM UTF-8, `;`, cellule `=HYPERLINK(...)` neutralisée par une apostrophe, aucune donnée de l'autre école.
 
+**Sections et classes parallèles** (ajout demandé pendant la validation)
+- sections proposées chargées une seule fois ; section personnalisée ; code en double refusé ;
+- l'école B ne voit pas les sections de A et peut utiliser le même code ; section d'une autre école refusée sur une classe (404) ;
+- création groupée H1 SC A, B, C (capacité commune) ; nouvel envoi B, C, D → seule D est créée, B et C signalées ;
+- même lettre autorisée pour un autre groupe (H1 A sans section) ; lettre invalide refusée ;
+- « + classe parallèle » : prend la première lettre libre ; deux clics simultanés → E et F, jamais deux fois la même ;
+- ordre d'affichage niveau → section → lettre ; lettre en double refusée en modification (409) ;
+- la recopie vers l'année suivante conserve section et lettre ;
+- enseignant : consultation des sections, création refusée (403).
+
 **Permissions**
 - enseignant : consultation autorisée ; création, export et clôture refusés (403) ;
 - parent : aucun accès aux listes ni aux fiches d'élèves (403) ;
@@ -62,10 +72,13 @@ de base de données.
 - `DELETE` d'élève ou d'inscription → refusé (42501) ; historique non modifiable ;
 - élève d'une inscription non modifiable ; année clôturée verrouillée par déclencheur ;
 - chevauchement d'années refusé par la base (23P01) ;
+- sections isolées par école, non rattachables à une classe d'une autre école ;
+- même lettre interdite pour deux classes d'un même niveau et d'une même section ;
 - compteurs de matricules indépendants par école.
 
 ## Vérifications manuelles
 - Interface (Playwright, Chromium) avec les données de démonstration :
+  - sections : chargement des sections proposées, création de H1 SC A, B, C depuis le formulaire, puis « + classe parallèle » → H1 SC D ;
   - pages vérifiées : tableau de bord avec graphique des effectifs, liste des élèves, fiche élève et parcours, classe, années et niveaux ;
   - parcours testés : création d'un élève avec responsable et inscription (redirection vers sa fiche), puis alerte de doublon à la seconde saisie identique ;
   - vue enseignant sans boutons de création ni d'export ;

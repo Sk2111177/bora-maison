@@ -27,6 +27,7 @@ export async function exportTenantData(c: DbClient, tenantId: string) {
     membership_roles: await q(`SELECT * FROM membership_roles WHERE tenant_id = app_tenant_id()`),
     academic_years: await q(`SELECT * FROM academic_years WHERE tenant_id = app_tenant_id() ORDER BY starts_on`),
     levels: await q(`SELECT * FROM levels WHERE tenant_id = app_tenant_id() ORDER BY sort_order`),
+    sections: await q(`SELECT * FROM sections WHERE tenant_id = app_tenant_id() ORDER BY sort_order, code`),
     classes: await q(`SELECT * FROM classes WHERE tenant_id = app_tenant_id() ORDER BY academic_year_id, name`),
     students: await q(`SELECT * FROM students WHERE tenant_id = app_tenant_id() ORDER BY matricule`),
     guardians: await q(`SELECT * FROM guardians WHERE tenant_id = app_tenant_id() ORDER BY full_name`),

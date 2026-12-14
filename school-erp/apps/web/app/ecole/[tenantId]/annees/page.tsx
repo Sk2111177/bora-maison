@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Alert, Button, Card, Field, Input, Select, Spinner, Table, Td } from '@/components/ui';
 import { api } from '@/lib/api';
-import { CYCLES, fmtDay, Pill, YEAR_STATUS, type Level, type Year } from '@/lib/academics';
+import { CYCLES, fmtDay, Pill, YEAR_STATUS, type Level, type Section, type Year } from '@/lib/academics';
 import { useSchool } from '@/lib/school';
 
 export default function YearsPage() {
@@ -15,10 +15,13 @@ export default function YearsPage() {
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [showYear, setShowYear] = useState(false);
   const [showLevel, setShowLevel] = useState(false);
+  const [sections, setSections] = useState<Section[]>([]);
+  const [showSection, setShowSection] = useState(false);
 
   const load = useCallback(() => {
     api<Year[]>('/school/years', { tenantId: t }).then(setYears).catch((e) => setMsg({ kind: 'error', text: e.message }));
     api<Level[]>('/school/levels', { tenantId: t }).then(setLevels).catch(() => undefined);
+    api<Section[]>('/school/sections', { tenantId: t }).then(setSections).catch(() => undefined);
   }, [t]);
   useEffect(load, [load]);
 
@@ -29,6 +32,7 @@ export default function YearsPage() {
       setMsg({ kind: 'success', text: ok(r) });
       setShowYear(false);
       setShowLevel(false);
+      setShowSection(false);
       load();
     } catch (e) {
       setMsg({ kind: 'error', text: (e as Error).message });
@@ -131,6 +135,47 @@ export default function YearsPage() {
           </Table>
         )}
       </Card>
+
+      <Card title="Sections" actions={can('school.years.create') && w && (
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => run(() => post('/school/sections/defaults'), (r) => r.created ? `${r.created} section(s) ajoutée(s).` : 'Toutes les sections proposées existent déjà.')}>
+            Charger les sections proposées
+          </Button>
+          <Button variant="secondary" onClick={() => setShowSection(!showSection)}>Ajouter une section</Button>
+        </div>
+      )}>
+        <p className="mb-4 text-sm text-slate-600">
+          Les sections (filières) sont facultatives : utilisez-les par exemple aux humanités (Scientifique, Pédagogique…).
+          Vous pouvez en ajouter autant que nécessaire ; une section n'est jamais supprimée, seulement désactivée.
+        </p>
+        {showSection && <SectionForm onSubmit={(b) => run(() => post('/school/sections', b), () => 'Section ajoutée.')} />}
+        {sections.length === 0 ? <p className="text-sm text-slate-500">Aucune section.</p> : (
+          <Table head={['Code', 'Section', 'Classes', 'Statut']}>
+            {sections.map((x) => (
+              <tr key={x.id}>
+                <Td className="whitespace-nowrap font-mono text-xs">{x.code}</Td>
+                <Td>
+                  {can('school.years.update') && w ? (
+                    <button className="text-left hover:underline" title="Renommer" onClick={() => {
+                      const name = window.prompt('Nouveau nom de la section :', x.name);
+                      if (name && name.trim() !== x.name) void run(() => api(`/school/sections/${x.id}`, { method: 'PATCH', tenantId: t, body: { name: name.trim() } }), () => 'Section renommée.');
+                    }}>{x.name}</button>
+                  ) : x.name}
+                </Td>
+                <Td>{x.class_count}</Td>
+                <Td>
+                  {can('school.years.update') && w ? (
+                    <button className="text-sm text-brand-700 hover:underline"
+                      onClick={() => run(() => api(`/school/sections/${x.id}`, { method: 'PATCH', tenantId: t, body: { isActive: !x.is_active } }), () => 'Section mise à jour.')}>
+                      {x.is_active ? 'Active — désactiver' : 'Inactive — réactiver'}
+                    </button>
+                  ) : (x.is_active ? 'Active' : 'Inactive')}
+                </Td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Card>
     </>
   );
 }
@@ -170,6 +215,18 @@ function LevelForm({ onSubmit }: { onSubmit: (b: object) => void }) {
         </Select>
       </Field>
       <Field label="Ordre"><Input type="number" min={0} value={f.sortOrder} onChange={(e) => setF({ ...f, sortOrder: e.target.value })} /></Field>
+      <div className="flex items-end"><Button>Ajouter</Button></div>
+    </form>
+  );
+}
+
+function SectionForm({ onSubmit }: { onSubmit: (b: object) => void }) {
+  const [f, setF] = useState({ code: '', name: '' });
+  function submit(e: FormEvent) { e.preventDefault(); onSubmit(f); }
+  return (
+    <form onSubmit={submit} className="mb-5 grid gap-4 rounded-lg bg-slate-50 p-4 sm:grid-cols-4">
+      <Field label="Code" hint="Court, utilisé dans le nom des classes (ex. SC)"><Input required maxLength={20} value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase() })} /></Field>
+      <div className="sm:col-span-2"><Field label="Nom"><Input required placeholder="ex. Scientifique" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field></div>
       <div className="flex items-end"><Button>Ajouter</Button></div>
     </form>
   );

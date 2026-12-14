@@ -268,6 +268,32 @@ describe('RLS — Phase 2 : années, classes, élèves, inscriptions', () => {
     });
   });
 
+  test('sections : isolées par école et non rattachables à une classe d\'une autre école', async () => {
+    const secB = await asApp({ tenant: ids.tb, user: ids.ub }, async (c) => {
+      const id = (await c.query(`INSERT INTO sections(tenant_id, code, name) VALUES ($1, 'SC', 'Scientifique') RETURNING id`, [ids.tb])).rows[0].id;
+      await c.query('COMMIT');
+      return id;
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      assert.equal((await c.query(`SELECT count(*)::int AS n FROM sections`)).rows[0].n, 0);
+      assert.equal((await c.query(`UPDATE sections SET name = 'Piratée' WHERE id = $1`, [secB])).rowCount, 0);
+      await expectPgError('42501', c.query(`DELETE FROM sections WHERE id = $1`, [secB]));
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      const y = (await c.query(`INSERT INTO academic_years(tenant_id, name, starts_on, ends_on) VALUES ($1, '2030-2031', '2030-09-01', '2031-07-02') RETURNING id`, [ids.ta])).rows[0].id;
+      await expectPgError('23503', c.query(
+        `INSERT INTO classes(tenant_id, academic_year_id, level_id, section_id, division, name) VALUES ($1, $2, $3, $4, 'A', 'Mix')`, [ids.ta, y, p2.la, secB]));
+    });
+  });
+
+  test('deux classes d\'un même niveau et d\'une même section ne partagent pas une lettre', async () => {
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      const y = (await c.query(`INSERT INTO academic_years(tenant_id, name, starts_on, ends_on) VALUES ($1, '2031-2032', '2031-09-01', '2032-07-02') RETURNING id`, [ids.ta])).rows[0].id;
+      await c.query(`INSERT INTO classes(tenant_id, academic_year_id, level_id, division, name) VALUES ($1, $2, $3, 'A', 'X A')`, [ids.ta, y, p2.la]);
+      await expectPgError('23505', c.query(`INSERT INTO classes(tenant_id, academic_year_id, level_id, division, name) VALUES ($1, $2, $3, 'A', 'Autre nom')`, [ids.ta, y, p2.la]));
+    });
+  });
+
   test('les compteurs de matricules sont propres à chaque école', async () => {
     const na = await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => (await c.query(`SELECT app_next_counter('matricule:2025') AS n`)).rows[0].n);
     const nb = await asApp({ tenant: ids.tb, user: ids.ub }, async (c) => (await c.query(`SELECT app_next_counter('matricule:2025') AS n`)).rows[0].n);

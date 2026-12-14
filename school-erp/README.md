@@ -37,15 +37,17 @@ Ce qui fonctionne aujourd'hui (Phases 1 et 2) :
   via Caddy), sauvegarde + **test de restauration automatisé**, CI GitHub Actions.
 - **Scolarité (Phase 2)** : années scolaires (sans chevauchement, une seule en
   cours, clôture qui verrouille l'année, réouverture motivée), niveaux (modèle
-  RDC M1→H4 chargeable), classes (capacité contrôlée même en cas d'inscriptions
-  simultanées, recopie d'une année à l'autre), fiches élèves (matricule
+  RDC M1→H4 chargeable), sections (filières) ajoutées librement, classes
+  parallèles A, B, C… créées d'un coup ou une par une (« + classe parallèle »),
+  capacité contrôlée même en cas d'inscriptions simultanées, recopie d'une année
+  à l'autre, fiches élèves (matricule
   automatique par école, détection des doublons, recherche paginée), parents /
   responsables partagés entre frères et sœurs, inscriptions, réinscriptions
   groupées, changements de classe et départs **motivés avec historique
   conservé** (aucune suppression), statistiques d'effectifs (graphique filles /
   garçons par niveau), exports CSV compatibles Excel protégés contre
   l'injection de formules, double soumission sans doublon (référence client).
-- **80 tests automatisés** dont l'isolation RLS testée directement en base.
+- **88 tests automatisés** dont l'isolation RLS testée directement en base.
 
 Les modules des phases 3 à 8 **n'existent pas encore** ; l'interface les
 signale comme « non disponible ».

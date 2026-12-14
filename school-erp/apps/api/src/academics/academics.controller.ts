@@ -29,15 +29,33 @@ const LevelSchema = z.object({
   sortOrder: z.number().int().min(0).max(10000).optional(),
   isActive: z.boolean().optional(),
 }).strict();
+const zDivision = z.string().trim().toUpperCase().regex(/^[A-Z]{1,2}$/, 'Lettre de A à Z (ou AA à ZZ)');
+const SectionSchema = z.object({
+  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9_-]{0,19}$/),
+  name: z.string().trim().min(2).max(80),
+  sortOrder: z.number().int().min(0).max(10000).optional(),
+  isActive: z.boolean().optional(),
+}).strict();
 const ClassSchema = z.object({
   academicYearId: zUuid,
   levelId: zUuid,
-  name: z.string().trim().min(1).max(60),
+  sectionId: zUuid.nullable().optional(),
+  division: zDivision.nullable().optional(),
+  name: z.string().trim().min(1).max(60).optional(),
   optionLabel: zOptText(80),
   capacity: z.number().int().min(1).max(500).nullable().optional(),
   room: zOptText(60),
   homeroomMembershipId: zUuid.nullable().optional(),
   isActive: z.boolean().optional(),
+}).strict();
+
+const BulkClassSchema = z.object({
+  academicYearId: zUuid,
+  levelId: zUuid,
+  sectionId: zUuid.nullable().optional(),
+  divisions: z.array(zDivision).min(1).max(26),
+  optionLabel: zOptText(80),
+  capacity: z.number().int().min(1).max(500).nullable().optional(),
 }).strict();
 
 const StudentFields = {
@@ -171,12 +189,33 @@ export class AcademicsController {
     return this.years.updateLevel(ctx, parse(zUuid, id), parse(LevelSchema.omit({ code: true }).partial(), b));
   }
 
+  // ---------------- Sections (filières) ----------------
+  @Get('sections') @RequirePermission('school.years.read')
+  sections(@Ctx() ctx: RequestContext) { return this.years.listSections(ctx); }
+
+  @Post('sections') @RequirePermission('school.years.create')
+  createSection(@Ctx() ctx: RequestContext, @Body() b: unknown) { return this.years.createSection(ctx, parse(SectionSchema, b)); }
+
+  @Post('sections/defaults') @RequirePermission('school.years.create')
+  defaultSections(@Ctx() ctx: RequestContext) { return this.years.loadSuggestedSections(ctx); }
+
+  @Patch('sections/:id') @RequirePermission('school.years.update')
+  updateSection(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() b: unknown) {
+    return this.years.updateSection(ctx, parse(zUuid, id), parse(SectionSchema.omit({ code: true }).partial(), b));
+  }
+
   // ---------------- Classes ----------------
   @Get('classes') @RequirePermission('school.classes.read')
   listClasses(@Ctx() ctx: RequestContext, @Query() q: unknown) { return this.classes.list(ctx, parse(YearQuery, q).yearId); }
 
   @Post('classes') @RequirePermission('school.classes.create')
   createClass(@Ctx() ctx: RequestContext, @Body() b: unknown) { return this.classes.create(ctx, parse(ClassSchema, b)); }
+
+  @Post('classes/bulk') @RequirePermission('school.classes.create')
+  createClasses(@Ctx() ctx: RequestContext, @Body() b: unknown) { return this.classes.createBulk(ctx, parse(BulkClassSchema, b)); }
+
+  @Post('classes/:id/parallel') @RequirePermission('school.classes.create')
+  addParallel(@Ctx() ctx: RequestContext, @Param('id') id: string) { return this.classes.addParallel(ctx, parse(zUuid, id)); }
 
   @Get('classes/:id') @RequirePermission('school.classes.read')
   getClass(@Ctx() ctx: RequestContext, @Param('id') id: string) { return this.classes.get(ctx, parse(zUuid, id)); }

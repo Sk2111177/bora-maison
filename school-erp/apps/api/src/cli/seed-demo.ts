@@ -4,7 +4,7 @@
  */
 import 'reflect-metadata';
 import pg from 'pg';
-import { RDC_LEVELS } from '../academics/years.service.js';
+import { RDC_LEVELS, SUGGESTED_SECTIONS } from '../academics/years.service.js';
 import { encryptSecret, hashPassword } from '../common/crypto.js';
 
 export const DEMO_PASSWORD = 'Demo!2026-erp';
@@ -83,11 +83,14 @@ async function seedAcademics(c: pg.Client, tenantId: string, seed: number, level
       [tenantId, code, name, cycle, (i + 1) * 10],
     )).rows[0].id;
   }
+  for (const [i, [code, name]] of SUGGESTED_SECTIONS.entries()) {
+    await c.query(`INSERT INTO sections(tenant_id, code, name, sort_order) VALUES ($1, $2, $3, $4)`, [tenantId, code, name, (i + 1) * 10]);
+  }
   const classes: Record<string, { prev: string; cur: string }> = {};
   for (const code of levelCodes) {
     const name = `${code} A`;
     const mk = async (year: string) => (await c.query(
-      `INSERT INTO classes(tenant_id, academic_year_id, level_id, name, capacity, room) VALUES ($1, $2, $3, $4, 40, $5) RETURNING id`,
+      `INSERT INTO classes(tenant_id, academic_year_id, level_id, division, name, capacity, room) VALUES ($1, $2, $3, 'A', $4, 40, $5) RETURNING id`,
       [tenantId, year, levelIds[code], name, `Salle ${code}`],
     )).rows[0].id;
     classes[code] = { prev: await mk(prev), cur: await mk(cur) };

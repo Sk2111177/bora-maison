@@ -14,6 +14,16 @@ export const RDC_LEVELS: [string, string, string][] = [
   ['H3', '3e humanités', 'humanites'], ['H4', '4e humanités', 'humanites'],
 ];
 
+/**
+ * Sections courantes des humanités, proposées comme point de départ :
+ * chaque école les renomme, les désactive ou ajoute les siennes.
+ */
+export const SUGGESTED_SECTIONS: [string, string][] = [
+  ['SC', 'Scientifique'], ['PEDA', 'Pédagogique'], ['CG', 'Commerciale et gestion'],
+  ['LIT', 'Littéraire'], ['TECH', 'Technique'],
+];
+
+export interface SectionInput { code: string; name: string; sortOrder?: number; isActive?: boolean }
 export interface YearInput { name: string; startsOn: string; endsOn: string; status?: 'planned' | 'open' }
 export interface LevelInput { code: string; name: string; cycle: string; sortOrder?: number; isActive?: boolean }
 
@@ -148,6 +158,56 @@ export class YearsService {
     });
   }
 
+  // ---------------- Sections (filières) ----------------
+  listSections(ctx: RequestContext) {
+    return this.tx(ctx, async (c) => (await c.query(
+      `SELECT s.*, (SELECT count(*)::int FROM classes cl WHERE cl.section_id = s.id) AS class_count
+         FROM sections s ORDER BY s.sort_order, s.name`,
+    )).rows);
+  }
+
+  createSection(ctx: RequestContext, x: SectionInput) {
+    return this.tx(ctx, async (c) => {
+      const row = (await c.query(
+        `INSERT INTO sections(tenant_id, code, name, sort_order) VALUES (app_tenant_id(), $1, $2,
+                coalesce($3, (SELECT coalesce(max(sort_order), 0) + 10 FROM sections))) RETURNING *`,
+        [x.code, x.name, x.sortOrder ?? null],
+      )).rows[0];
+      await audit(c, ctx, { action: 'school.section.created', entityType: 'section', entityId: row.id, details: { ...x } });
+      return row;
+    });
+  }
+
+  updateSection(ctx: RequestContext, id: string, x: Partial<SectionInput>) {
+    return this.tx(ctx, async (c) => {
+      await one(c, `SELECT id FROM sections WHERE id = $1`, [id], 'Section');
+      const row = (await c.query(
+        `UPDATE sections SET name = coalesce($2, name), sort_order = coalesce($3, sort_order), is_active = coalesce($4, is_active)
+          WHERE id = $1 RETURNING *`,
+        [id, x.name ?? null, x.sortOrder ?? null, x.isActive ?? null],
+      )).rows[0];
+      await audit(c, ctx, { action: 'school.section.updated', entityType: 'section', entityId: id, details: { ...x } });
+      return row;
+    });
+  }
+
+  /** Ajoute les sections proposées qui manquent (n'écrase rien). */
+  loadSuggestedSections(ctx: RequestContext) {
+    return this.tx(ctx, async (c) => {
+      let created = 0;
+      for (const [i, [code, name]] of SUGGESTED_SECTIONS.entries()) {
+        const r = await c.query(
+          `INSERT INTO sections(tenant_id, code, name, sort_order) VALUES (app_tenant_id(), $1, $2, $3)
+           ON CONFLICT (tenant_id, code) DO NOTHING`,
+          [code, name, (i + 1) * 10],
+        );
+        created += r.rowCount ?? 0;
+      }
+      if (created) await audit(c, ctx, { action: 'school.section.defaults_loaded', entityType: 'section', details: { created } });
+      return { created };
+    });
+  }
+
   /** Charge les niveaux RDC manquants (n'écrase rien). */
   loadDefaultLevels(ctx: RequestContext) {
     return this.tx(ctx, async (c) => {
@@ -171,10 +231,10 @@ export class YearsService {
     return this.tx(ctx, async (c) => {
       await one(c, `SELECT id FROM academic_years WHERE id = $1`, [fromYearId], 'Année source');
       const r = await c.query(
-        `INSERT INTO classes(tenant_id, academic_year_id, level_id, name, option_label, capacity, room)
-         SELECT app_tenant_id(), $1, level_id, name, option_label, capacity, room
+        `INSERT INTO classes(tenant_id, academic_year_id, level_id, section_id, division, name, option_label, capacity, room)
+         SELECT app_tenant_id(), $1, level_id, section_id, division, name, option_label, capacity, room
            FROM classes WHERE academic_year_id = $2 AND is_active
-         ON CONFLICT (tenant_id, academic_year_id, name) DO NOTHING`,
+         ON CONFLICT DO NOTHING`,
         [toYearId, fromYearId],
       );
       await audit(c, ctx, { action: 'school.classes.copied', entityType: 'academic_year', entityId: toYearId, details: { from: fromYearId, created: r.rowCount } });

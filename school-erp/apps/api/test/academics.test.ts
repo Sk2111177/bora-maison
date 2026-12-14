@@ -100,7 +100,7 @@ describe('Classes', () => {
   test('impossible de créer une classe avec un niveau ou une année d\'une autre école', async () => {
     const a = T.A.owner;
     const r1 = await a.post('/school/classes', { academicYearId: ids.yA1, levelId: ids.levelB_P1, name: 'Pirate' });
-    assert.equal(r1.status, 400);
+    assert.equal(r1.status, 404);
     const r2 = await a.post('/school/classes', { academicYearId: ids.yB1, levelId: ids.levelP1, name: 'Pirate' });
     assert.equal(r2.status, 404);
   });
@@ -390,5 +390,96 @@ describe('Clôture de l\'année', () => {
     const log = (await a.get('/school/audit?limit=100')).body;
     assert.ok(log.some((e: any) => e.action === 'school.year.reopened' && e.reason === 'Correction de fin d\'année'));
     assert.ok(log.some((e: any) => e.action === 'school.year.closed'));
+  });
+});
+
+describe('Sections et classes parallèles (A, B, C…)', () => {
+  const sec: Record<string, string> = {};
+
+  test('sections proposées chargées une fois ; sections personnalisées ; isolation entre écoles', async () => {
+    const a = T.A.owner;
+    assert.equal((await a.post('/school/sections/defaults')).body.created, 5);
+    assert.equal((await a.post('/school/sections/defaults')).body.created, 0);
+    const mp = await a.post('/school/sections', { code: 'mp', name: 'Math-Physique' });
+    assert.equal(mp.status, 201, JSON.stringify(mp.body));
+    assert.equal(mp.body.code, 'MP');
+    assert.equal((await a.post('/school/sections', { code: 'MP', name: 'Doublon' })).status, 409);
+    const list = (await a.get('/school/sections')).body;
+    sec.SC = list.find((s: any) => s.code === 'SC').id;
+    assert.equal(list.length, 6);
+    assert.equal((await T.B.owner.get('/school/sections')).body.length, 0, 'B does not see the sections of A');
+    const bSec = await T.B.owner.post('/school/sections', { code: 'SC', name: 'Scientifique' });
+    assert.equal(bSec.status, 201, 'same code allowed in another school');
+    sec.B_SC = bSec.body.id;
+    const levels = (await a.get('/school/levels')).body;
+    sec.H1 = levels.find((l: any) => l.code === 'H1').id;
+    const cross = await a.post('/school/classes', { academicYearId: ids.yA2, levelId: sec.H1, sectionId: sec.B_SC, division: 'A' });
+    assert.equal(cross.status, 404, 'section of another school refused');
+  });
+
+  test('création groupée de classes A, B, C ; lettres déjà prises signalées', async () => {
+    const a = T.A.owner;
+    const r = await a.post('/school/classes/bulk', { academicYearId: ids.yA2, levelId: sec.H1, sectionId: sec.SC, divisions: ['A', 'b', 'C'], capacity: 45 });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.deepEqual(r.body.created.map((c: any) => c.name), ['H1 SC A', 'H1 SC B', 'H1 SC C']);
+    assert.ok(r.body.created.every((c: any) => c.capacity === 45 && c.section_id === sec.SC));
+    const again = await a.post('/school/classes/bulk', { academicYearId: ids.yA2, levelId: sec.H1, sectionId: sec.SC, divisions: ['B', 'C', 'D'] });
+    assert.deepEqual(again.body.created.map((c: any) => c.division), ['D']);
+    assert.deepEqual(again.body.skipped.map((s: any) => s.division), ['B', 'C']);
+    // Même lettre autorisée sans section (autre groupe de classes).
+    const plain = await a.post('/school/classes/bulk', { academicYearId: ids.yA2, levelId: sec.H1, divisions: ['A', 'B'] });
+    assert.deepEqual(plain.body.created.map((c: any) => c.name), ['H1 A', 'H1 B']);
+    assert.equal((await a.post('/school/classes/bulk', { academicYearId: ids.yA2, levelId: sec.H1, divisions: ['A1'] })).status, 400);
+  });
+
+  test('« classe parallèle » : prend la première lettre libre, même avec deux clics simultanés', async () => {
+    const a = T.A.owner;
+    const list = (await a.get(`/school/classes?yearId=${ids.yA2}`)).body;
+    const scA = list.find((c: any) => c.name === 'H1 SC A');
+    assert.equal(scA.section_name, 'Scientifique');
+    assert.equal(scA.division, 'A');
+    const [r1, r2] = await Promise.all([a.post(`/school/classes/${scA.id}/parallel`), a.post(`/school/classes/${scA.id}/parallel`)]);
+    assert.equal(r1.status, 201, JSON.stringify(r1.body));
+    assert.equal(r2.status, 201, JSON.stringify(r2.body));
+    assert.deepEqual([r1.body.division, r2.body.division].sort(), ['E', 'F']);
+    assert.equal(r1.body.capacity, 45, 'capacity copied from the source class');
+    // Classe d'origine sans lettre (« 1re A » créée librement) : la suivante reçoit une lettre libre.
+    const old = list.find((c: any) => c.name === '1re A');
+    const p = await a.post(`/school/classes/${old.id}/parallel`);
+    assert.equal(p.status, 201, JSON.stringify(p.body));
+    assert.equal(p.body.name, 'P1 B');
+    // Ordre d'affichage : niveau, puis section, puis lettre.
+    const h1 = (await a.get(`/school/classes?yearId=${ids.yA2}`)).body.filter((c: any) => c.level_code === 'H1').map((c: any) => c.name);
+    assert.deepEqual(h1, ['H1 A', 'H1 B', 'H1 SC A', 'H1 SC B', 'H1 SC C', 'H1 SC D', 'H1 SC E', 'H1 SC F']);
+  });
+
+  test('section et lettre modifiables ; deux classes ne peuvent pas porter la même lettre', async () => {
+    const a = T.A.owner;
+    const list = (await a.get(`/school/classes?yearId=${ids.yA2}`)).body;
+    const hB = list.find((c: any) => c.name === 'H1 B');
+    const clash = await a.patch(`/school/classes/${hB.id}`, { division: 'A' });
+    assert.equal(clash.status, 409);
+    const mp = (await a.get('/school/sections')).body.find((s: any) => s.code === 'MP').id;
+    const ok = await a.patch(`/school/classes/${hB.id}`, { sectionId: mp, name: 'H1 MP B' });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    assert.equal(ok.body.section_id, mp);
+  });
+
+  test('la recopie vers l\'année suivante conserve sections et lettres', async () => {
+    const a = T.A.owner;
+    const y3 = await a.post('/school/years', { name: '2027-2028', startsOn: '2027-09-01', endsOn: '2028-07-02' });
+    assert.equal(y3.status, 201, JSON.stringify(y3.body));
+    const r = await a.post(`/school/years/${y3.body.id}/copy-classes`, { fromYearId: ids.yA2 });
+    assert.ok(r.body.created >= 12);
+    const copied = (await a.get(`/school/classes?yearId=${y3.body.id}`)).body.find((c: any) => c.name === 'H1 SC F');
+    assert.equal(copied.section_code, 'SC');
+    assert.equal(copied.division, 'F');
+  });
+
+  test('un enseignant ne peut ni créer de sections ni de classes', async () => {
+    const prof = await client('prof@a.test', T.A.id);
+    assert.equal((await prof.get('/school/sections')).status, 200);
+    assert.equal((await prof.post('/school/sections', { code: 'X', name: 'Interdite' })).status, 403);
+    assert.equal((await prof.post('/school/classes/bulk', { academicYearId: ids.yA2, levelId: sec.H1, divisions: ['Z'] })).status, 403);
   });
 });

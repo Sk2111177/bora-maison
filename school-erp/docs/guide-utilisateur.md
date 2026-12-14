@@ -71,8 +71,22 @@ leurs phases.
    « en cours » ; *Définir en cours* change l'année affichée par défaut.
 2. La première fois : *Charger les niveaux RDC* (M1–M3, P1–P6, EB7–EB8,
    H1–H4), ou *Ajouter un niveau* pour vos propres niveaux.
-3. *Classes* → *Nouvelle classe* (niveau, nom, option, capacité, salle), ou
-   *Recopier les classes* depuis l'année précédente (sans les élèves).
+3. Si votre école a des filières (humanités) : *Années et niveaux* → *Sections*
+   → *Charger les sections proposées* (Scientifique, Pédagogique, Commerciale et
+   gestion, Littéraire, Technique) ou *Ajouter une section*. Ajoutez-en autant
+   que nécessaire ; renommez-les en cliquant sur leur nom. Une section ne se
+   supprime pas, elle se désactive.
+4. *Classes* → *Nouvelles classes* : choisissez le niveau, la section
+   (facultative), la capacité, puis cliquez les lettres des classes parallèles
+   (A, B, C…). Les noms sont proposés automatiquement (ex. « H1 SC A ») ; les
+   lettres déjà utilisées sont barrées. *Donner un autre nom* permet de nommer
+   librement une classe (ex. « 1re Scientifique A »).
+5. En cours d'année, un effectif qui augmente : bouton *+ Classe parallèle* sur
+   la ligne d'une classe → la lettre suivante libre est créée avec le même
+   niveau, la même section et la même capacité. Lettre et section restent
+   modifiables dans *Modifier* sur la page de la classe.
+6. L'année suivante : *Recopier les classes* depuis l'année précédente (sections
+   et lettres conservées, sans les élèves).
 
 **Élèves**
 - *Élèves* → *Nouvel élève* : nom, postnom, prénom, sexe, naissance,

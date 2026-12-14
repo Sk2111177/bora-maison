@@ -10,8 +10,9 @@ export interface Year {
   class_count: number; enrollment_count: number;
 }
 export interface Level { id: string; code: string; name: string; cycle: string; sort_order: number; is_active: boolean }
+export interface Section { id: string; code: string; name: string; sort_order: number; is_active: boolean; class_count: number }
 export interface ClassRow {
-  id: string; name: string; option_label: string | null; capacity: number | null; room: string | null; is_active: boolean;
+  id: string; name: string; division: string | null; section_id: string | null; section_name: string | null; section_code: string | null; option_label: string | null; capacity: number | null; room: string | null; is_active: boolean;
   academic_year_id: string; level_id: string; level_name: string; level_code: string; cycle: string;
   homeroom_name: string | null; active_count: number; girls: number; boys: number;
 }
@@ -85,3 +86,6 @@ export function newRef(): string {
   const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
+
+/** Lettres proposées pour les classes parallèles. */
+export const DIVISIONS = 'ABCDEFGHIJKL'.split('');

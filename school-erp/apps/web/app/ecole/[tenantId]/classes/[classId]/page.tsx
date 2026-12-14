@@ -5,11 +5,11 @@ import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Alert, Button, Card, Field, Input, Select, Spinner, Table, Td } from '@/components/ui';
 import { api, download } from '@/lib/api';
-import { ENROLLMENT_STATUS, enrollmentTone, fmtDay, fullName, Pill, type ClassRow, type StudentRow, type Year } from '@/lib/academics';
+import { ENROLLMENT_STATUS, enrollmentTone, fmtDay, fullName, Pill, type ClassRow, type Section, type StudentRow, type Year } from '@/lib/academics';
 import { useSchool } from '@/lib/school';
 
 interface RosterRow { enrollment_id: string; enrollment_status: string; enrolled_on: string; left_on: string | null; kind: string; id: string; matricule: string; last_name: string; post_name: string | null; first_name: string | null; gender: string }
-interface ClassDetail { id: string; name: string; option_label: string | null; capacity: number | null; room: string | null; is_active: boolean; academic_year_id: string; level_name: string; year_name: string; year_status: string; roster: RosterRow[] }
+interface ClassDetail { id: string; name: string; division: string | null; section_id: string | null; section_name: string | null; option_label: string | null; capacity: number | null; room: string | null; is_active: boolean; academic_year_id: string; level_name: string; year_name: string; year_status: string; roster: RosterRow[] }
 interface Candidate { id: string; matricule: string; last_name: string; post_name: string | null; first_name: string | null; gender: string }
 
 export default function ClassPage() {
@@ -66,13 +66,16 @@ export default function ClassPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link href={`/ecole/${t}/classes`} className="text-sm text-brand-700 hover:underline">← Classes</Link>
-          <h1 className="text-2xl font-semibold">{cls.name} <span className="text-base font-normal text-slate-500">· {cls.level_name} · {cls.year_name}</span></h1>
+          <h1 className="text-2xl font-semibold">{cls.name} <span className="text-base font-normal text-slate-500">· {cls.level_name}{cls.section_name ? ` · ${cls.section_name}` : ''} · {cls.year_name}</span></h1>
         </div>
         <div className="flex flex-wrap gap-2">
           {can('school.students.export') && (
             <Button variant="secondary" onClick={() => download(`/school/classes/${cls.id}/roster.csv`, t).catch((e) => setMsg({ kind: 'error', text: e.message }))}>Liste (CSV)</Button>
           )}
           {writable && can('school.classes.update') && <Button variant="secondary" onClick={() => setPanel(panel === 'edit' ? null : 'edit')}>Modifier</Button>}
+          {writable && can('school.classes.create') && cls.is_active && (
+            <Button variant="secondary" onClick={() => run(() => api(`/school/classes/${cls.id}/parallel`, { method: 'POST', tenantId: t }), (r) => `Classe parallèle ${r.name} créée.`)}>+ Classe parallèle</Button>
+          )}
           {writable && can('school.enrollments.create') && cls.is_active && (
             <>
               <Button variant="secondary" onClick={() => setPanel(panel === 'promote' ? null : 'promote')}>Réinscrire depuis une classe</Button>
@@ -91,7 +94,7 @@ export default function ClassPage() {
         <Card><div className="text-sm text-slate-500">Option</div><div className="mt-1 text-lg font-medium">{cls.option_label ?? '—'}</div></Card>
       </div>
 
-      {panel === 'edit' && <EditClass cls={cls} onSubmit={(b) => run(() => api(`/school/classes/${cls.id}`, { method: 'PATCH', tenantId: t, body: b }), () => 'Classe mise à jour.')} />}
+      {panel === 'edit' && <EditClass tenantId={t} cls={cls} onSubmit={(b) => run(() => api(`/school/classes/${cls.id}`, { method: 'PATCH', tenantId: t, body: b }), () => 'Classe mise à jour.')} />}
       {panel === 'enroll' && <EnrollPanel tenantId={t} cls={cls} onDone={(text) => { setMsg({ kind: 'success', text }); setPanel(null); load(); }} onError={(text) => setMsg({ kind: 'error', text })} />}
       {panel === 'promote' && <PromotePanel tenantId={t} cls={cls} onDone={(text) => { setMsg({ kind: 'success', text }); setPanel(null); load(); }} onError={(text) => setMsg({ kind: 'error', text })} />}
 
@@ -122,21 +125,36 @@ export default function ClassPage() {
   );
 }
 
-function EditClass({ cls, onSubmit }: { cls: ClassDetail; onSubmit: (b: object) => void }) {
-  const [f, setF] = useState({ name: cls.name, optionLabel: cls.option_label ?? '', capacity: cls.capacity?.toString() ?? '', room: cls.room ?? '', isActive: cls.is_active });
+function EditClass({ tenantId, cls, onSubmit }: { tenantId: string; cls: ClassDetail; onSubmit: (b: object) => void }) {
+  const [f, setF] = useState({
+    name: cls.name, optionLabel: cls.option_label ?? '', capacity: cls.capacity?.toString() ?? '', room: cls.room ?? '', isActive: cls.is_active,
+    sectionId: cls.section_id ?? '', division: cls.division ?? '',
+  });
+  const [sections, setSections] = useState<Section[]>([]);
+  useEffect(() => { api<Section[]>('/school/sections', { tenantId }).then(setSections).catch(() => undefined); }, [tenantId]);
   function submit(e: FormEvent) {
     e.preventDefault();
-    onSubmit({ name: f.name, optionLabel: f.optionLabel || null, capacity: f.capacity ? Number(f.capacity) : null, room: f.room || null, isActive: f.isActive });
+    onSubmit({
+      name: f.name, optionLabel: f.optionLabel || null, capacity: f.capacity ? Number(f.capacity) : null, room: f.room || null, isActive: f.isActive,
+      sectionId: f.sectionId || null, division: f.division.trim().toUpperCase() || null,
+    });
   }
   return (
     <Card title="Modifier la classe">
-      <form onSubmit={submit} className="grid gap-4 sm:grid-cols-5">
+      <form onSubmit={submit} className="grid gap-4 sm:grid-cols-4">
         <Field label="Nom"><Input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        <Field label="Section">
+          <Select value={f.sectionId} onChange={(e) => setF({ ...f, sectionId: e.target.value })}>
+            <option value="">— Aucune —</option>
+            {sections.filter((x) => x.is_active || x.id === cls.section_id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </Select>
+        </Field>
+        <Field label="Lettre (A, B, C…)"><Input maxLength={2} value={f.division} onChange={(e) => setF({ ...f, division: e.target.value.toUpperCase() })} /></Field>
         <Field label="Option"><Input value={f.optionLabel} onChange={(e) => setF({ ...f, optionLabel: e.target.value })} /></Field>
         <Field label="Capacité" hint="Ne peut pas descendre sous l'effectif actuel."><Input type="number" min={1} value={f.capacity} onChange={(e) => setF({ ...f, capacity: e.target.value })} /></Field>
         <Field label="Salle"><Input value={f.room} onChange={(e) => setF({ ...f, room: e.target.value })} /></Field>
         <label className="flex items-center gap-2 pt-6 text-sm"><input type="checkbox" checked={f.isActive} onChange={(e) => setF({ ...f, isActive: e.target.checked })} /> Classe active</label>
-        <div className="sm:col-span-5"><Button>Enregistrer</Button></div>
+        <div className="sm:col-span-4"><Button>Enregistrer</Button></div>
       </form>
     </Card>
   );

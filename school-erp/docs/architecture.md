@@ -134,12 +134,13 @@ erDiagram
 Types : `currency_code` = `USD | CDF` ; `tenant_status` = `trial | active |
 past_due | suspended | expired | cancelled`.
 
-## Schéma de la base (Phase 2 — scolarité, migration `0003_academics.sql`)
+## Schéma de la base (Phase 2 — scolarité, migrations `0003_academics.sql` et `0004_sections_divisions.sql`)
 
 ```mermaid
 erDiagram
   academic_years ||--o{ classes : "contient"
   levels ||--o{ classes : "niveau"
+  sections ||--o{ classes : "section (facultative)"
   classes ||--o{ enrollments : "accueille"
   academic_years ||--o{ enrollments : ""
   students ||--o{ enrollments : "parcours"
@@ -149,7 +150,8 @@ erDiagram
 
   academic_years { uuid id PK; text name UK; date starts_on; date ends_on; text status "planned|open|closed"; bool is_current }
   levels { uuid id PK; text code UK; text name; text cycle; int sort_order }
-  classes { uuid id PK; uuid academic_year_id "FK composite"; uuid level_id "FK composite"; text name; int capacity; uuid homeroom_membership_id }
+  sections { uuid id PK; text code UK; text name; bool is_active }
+  classes { uuid id PK; uuid academic_year_id "FK composite"; uuid level_id "FK composite"; uuid section_id "FK composite"; text division "A…ZZ"; text name; int capacity; uuid homeroom_membership_id }
   students { uuid id PK; text matricule UK; text last_name; text post_name; text first_name; char gender; date birth_date; text status; uuid client_ref UK }
   guardians { uuid id PK; text full_name; text phone; uuid user_id "espace parent (phase 7)" }
   student_guardians { uuid student_id; uuid guardian_id; text relationship; bool is_primary }
@@ -172,6 +174,7 @@ clés étrangères composites incluant `tenant_id`. Règles garanties **par la b
 | Départ / annulation : motif obligatoire, date de départ ≥ date d'inscription | `CHECK` |
 | Historique des inscriptions non modifiable | déclencheur `append_only` sur `enrollment_events` |
 | Pas de suppression d'élève, de classe ni d'inscription | `DELETE` non accordé à `erp_app` |
+| Pas deux fois la même lettre pour un niveau + section dans une année | index unique `classes_division_unique` (migration `0004`) |
 | Matricule séquentiel propre à chaque école | `tenant_counters` + `app_next_counter()` sous RLS |
 
 Concurrence et doubles soumissions : la classe est verrouillée (`SELECT … FOR
