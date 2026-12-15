@@ -10,6 +10,7 @@ import { encryptSecret, hashPassword } from '../common/crypto.js';
 import { SUGGESTED_FEE_TYPES } from '../finance/fees.service.js';
 import { convert, fromCents, toCents, toMicro, type Currency } from '../finance/money.js';
 import { seedPayroll, type PayrollSeedOptions } from './seed-payroll.js';
+import { seedPedagogy, type PedagogySeedOptions } from './seed-pedagogy.js';
 
 export const DEMO_PASSWORD = 'Demo!2026-erp';
 export const DEMO_PLATFORM_TOTP_SECRET = 'KRUGS4ZANFZSAYJAMRSW233TMVRXEZLU';
@@ -23,6 +24,8 @@ const SCHOOLS = [
       ['comptable@batisseurs.demo', 'Patrick Muhindo', ['accountant']],
       ['caissier@batisseurs.demo', 'Grâce Kavira', ['cashier']],
       ['rh@batisseurs.demo', 'Néhémie Kasereka', ['hr_manager']],
+      ['prefet@batisseurs.demo', 'Odile Kahambu', ['prefect']],
+      ['enseignante@batisseurs.demo', 'Ruth Masika', ['teacher']],
       ['enseignant.partage@ecoles.demo', 'Jonas Baraka', ['teacher']],
       ['parent@batisseurs.demo', 'Sifa Neema', ['parent']],
     ],
@@ -39,6 +42,18 @@ const SCHOOLS = [
     ],
   },
 ] as const;
+
+// Phase 6 : qui enseigne quoi, qui valide (séparation des tâches).
+const PEDAGOGY: Record<string, Omit<PedagogySeedOptions, 'tenantId'>> = {
+  'les-batisseurs': {
+    prefectEmail: 'prefet@batisseurs.demo', directorEmail: 'directeur@batisseurs.demo', seed: 606,
+    teachers: { MATH: 'enseignant.partage@ecoles.demo', FRA: 'enseignante@batisseurs.demo', SCI: 'enseignante@batisseurs.demo' },
+  },
+  'la-colombe': {
+    prefectEmail: 'enseignant.partage@ecoles.demo', directorEmail: 'directeur@colombe.demo', seed: 707,
+    teachers: { MATH: 'enseignant.partage@ecoles.demo' },
+  },
+};
 
 const url = process.env.DATABASE_OWNER_URL;
 const key = process.env.DATA_ENCRYPTION_KEY;
@@ -561,6 +576,9 @@ try {
       const tenantId = (await client.query('SELECT id FROM tenants WHERE slug = $1', [s.slug])).rows[0].id as string;
       const r = await seedPayroll(appUrl, { tenantId, ...PAYROLL[s.slug] });
       console.log(`  ${s.name} — personnel et paie : ${JSON.stringify(r)}`);
+      // Phase 6 : cours, cotes, bulletins.
+      const p = await seedPedagogy(appUrl, { tenantId, ...PEDAGOGY[s.slug] });
+      console.log(`  ${s.name} — pédagogie et bulletins : ${JSON.stringify(p)}`);
     }
   }
   console.log('Demo data ready.');

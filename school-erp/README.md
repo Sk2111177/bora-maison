@@ -14,7 +14,7 @@ Row-Level Security.
 | **3** | Frais, paiements, reçus, multidevise USD/CDF | ✅ **livrée et testée** |
 | **4** | Comptabilité en partie double, caisses, dépenses, rapports | ✅ **livrée et testée** |
 | **5** | Ressources humaines et paie | ✅ **livrée et testée** |
-| 6 | Pédagogie et bulletins | à faire |
+| **6** | Pédagogie et bulletins | ✅ **livrée et testée** |
 | 7 | Parents, notifications, stocks | à faire |
 | 8 | PWA hors ligne, synchronisation, tests de sécurité, déploiement | à faire (manifeste PWA seulement) |
 
@@ -86,9 +86,25 @@ Ce qui fonctionne aujourd'hui (Phases 1 à 4) :
   versement. Bulletin imprimable, journal de paie et état des cotisations en
   CSV, masse salariale par devise. Les salaires ne sont visibles qu'avec la
   permission paie ; personne ne fixe sa propre rémunération.
-- **174 tests automatisés** dont l'isolation RLS testée directement en base.
+- **Pédagogie et bulletins (Phase 6)** : catalogue des cours propre à chaque
+  école, programme de chaque classe (maxima par période et à l'examen,
+  enseignant désigné), barèmes par année (trimestres au primaire, semestres au
+  secondaire, ou barème personnalisé) avec ouverture et clôture des périodes
+  par le préfet. Chaque enseignant ne voit et ne cote **que ses cours** ; une
+  cote ne dépasse jamais le maximum (contrôlé en base) ; absence justifiée
+  (exclue du calcul) ou non justifiée (0). Circuit des fiches : brouillon →
+  remise → **validée par une autre personne** (verrouillée) ; renvoi et
+  réouverture motivés ; **historique automatique** de chaque changement de
+  cote. Conduite, absences et appréciation saisies par le titulaire.
+  **Bulletins** calculés par le serveur (totaux, pourcentages au dixième,
+  places ex aequo, totaux de trimestre/semestre et total général),
+  **publiés seulement quand toutes les fiches sont validées**, sous forme
+  d'instantané figé ; correction = annulation motivée puis republication
+  (l'ancienne version reste consultable, marquée « ANNULÉ »). Palmarès,
+  bulletins imprimables (un par page), export CSV.
+- **203 tests automatisés** dont l'isolation RLS testée directement en base.
 
-Les modules des phases 6 à 8 **n'existent pas encore** ; l'interface les
+Les modules des phases 7 et 8 **n'existent pas encore** ; l'interface les
 signale comme « non disponible ».
 
 ## Démarrage rapide (développement)
@@ -123,11 +139,13 @@ Mot de passe commun : `Demo!2026-erp`
 | `comptable@batisseurs.demo` | Comptable — taux, tarifs, réductions, annulations, exports |
 | `caissier@batisseurs.demo` | Caissier — encaissements et reçus (ne peut pas annuler) |
 | `rh@batisseurs.demo` | Responsable RH — personnel, salaires, préparation de la paie |
+| `prefet@batisseurs.demo` | Préfet des études — programmes, ouverture des périodes, validation des fiches, publication des bulletins |
+| `enseignante@batisseurs.demo` | Enseignante — Français et Sciences dans les classes du primaire (« Mes cours ») |
 | `parent@batisseurs.demo` | Parent (espace parent en Phase 7) |
 | `proprietaire@colombe.demo` | Propriétaire — Complexe Scolaire La Colombe (CDF) |
 | `comptable@colombe.demo` | Comptable **et** caissier — La Colombe |
 | `rh@colombe.demo` | Responsable RH — La Colombe (la paie y est validée par la directrice) |
-| `enseignant.partage@ecoles.demo` | Enseignant aux Bâtisseurs, enseignant + préfet à La Colombe |
+| `enseignant.partage@ecoles.demo` | Enseignant de mathématiques aux Bâtisseurs, enseignant + préfet à La Colombe |
 
 MFA du super administrateur de démonstration : ajoutez la clé
 `KRUGS4ZANFZSAYJAMRSW233TMVRXEZLU` dans une application d'authentification, ou
@@ -156,6 +174,7 @@ npm test
 - [Validation de la Phase 3](docs/validation-phase3.md)
 - [Validation de la Phase 4](docs/validation-phase4.md)
 - [Validation de la Phase 5](docs/validation-phase5.md)
+- [Validation de la Phase 6](docs/validation-phase6.md)
 
 ## Structure
 

@@ -617,3 +617,129 @@ describe('RLS — Phase 5 : personnel et paie', () => {
     });
   });
 });
+
+describe('RLS — Phase 6 : pédagogie et bulletins', () => {
+  const p6: Record<string, string> = {};
+
+  before(async () => {
+    const c = ownerClient();
+    await c.connect();
+    try {
+      for (const s of ['a', 'b']) {
+        const t = ids[`t${s}`];
+        const q = async (sql: string, params: unknown[]) => (await c.query(sql, params)).rows[0]?.id as string;
+        p6[`y${s}`] = await q(`INSERT INTO academic_years(tenant_id, name, starts_on, ends_on) VALUES ($1, '2023-2024', '2023-09-01', '2024-07-02') RETURNING id`, [t]);
+        p6[`l${s}`] = await q(`INSERT INTO levels(tenant_id, code, name, cycle) VALUES ($1, 'P6', '6e primaire', 'primaire') RETURNING id`, [t]);
+        p6[`sch${s}`] = await q(`INSERT INTO grading_schemes(tenant_id, academic_year_id, name) VALUES ($1, $2, 'Trimestres') RETURNING id`, [t, p6[`y${s}`]]);
+        p6[`p${s}`] = await q(`INSERT INTO evaluation_periods(tenant_id, scheme_id, code, name, kind, term_no, sort_order, status)
+                               VALUES ($1, $2, 'P1', '1re période', 'period', 1, 1, 'open') RETURNING id`, [t, p6[`sch${s}`]]);
+        p6[`c${s}`] = await q(`INSERT INTO classes(tenant_id, academic_year_id, level_id, name, grading_scheme_id) VALUES ($1, $2, $3, '6e A', $4) RETURNING id`,
+          [t, p6[`y${s}`], p6[`l${s}`], p6[`sch${s}`]]);
+        p6[`st${s}`] = await q(`INSERT INTO students(tenant_id, matricule, last_name, first_name, gender) VALUES ($1, '2023-00001', 'SIXIEME', 'Test', 'M') RETURNING id`, [t]);
+        p6[`e${s}`] = await q(`INSERT INTO enrollments(tenant_id, student_id, academic_year_id, class_id) VALUES ($1, $2, $3, $4) RETURNING id`,
+          [t, p6[`st${s}`], p6[`y${s}`], p6[`c${s}`]]);
+        p6[`subj${s}`] = await q(`INSERT INTO subjects(tenant_id, code, name) VALUES ($1, 'MATH', 'Mathématiques') RETURNING id`, [t]);
+        p6[`cc${s}`] = await q(`INSERT INTO class_courses(tenant_id, academic_year_id, class_id, subject_id, max_period, max_exam)
+                                VALUES ($1, $2, $3, $4, 10, 20) RETURNING id`, [t, p6[`y${s}`], p6[`c${s}`], p6[`subj${s}`]]);
+        p6[`gs${s}`] = await q(`INSERT INTO grade_sheets(tenant_id, class_course_id, period_id) VALUES ($1, $2, $3) RETURNING id`, [t, p6[`cc${s}`], p6[`p${s}`]]);
+        await c.query(`INSERT INTO grades(tenant_id, sheet_id, enrollment_id, score) VALUES ($1, $2, $3, 7.5)`, [t, p6[`gs${s}`], p6[`e${s}`]]);
+        await c.query(`INSERT INTO conduct_marks(tenant_id, enrollment_id, period_id, conduct) VALUES ($1, $2, $3, 'B')`, [t, p6[`e${s}`], p6[`p${s}`]]);
+      }
+      // Fiche de A : remise puis validée par une autre personne.
+      await c.query(`UPDATE grade_sheets SET status = 'submitted', submitted_by = $2, submitted_at = now() WHERE id = $1`, [p6.gsa, ids.ua]);
+      await c.query(`UPDATE grade_sheets SET status = 'validated', validated_by = $2, validated_at = now() WHERE id = $1`, [p6.gsa, ids.ub]);
+    } finally {
+      await c.end();
+    }
+  });
+
+  const TABLES = ['subjects', 'grading_schemes', 'evaluation_periods', 'class_courses', 'grade_sheets', 'grades', 'grade_history',
+    'conduct_marks', 'report_publications'];
+
+  test('chaque école ne voit que ses cours, cotes et bulletins', async () => {
+    for (const s of ['a', 'b']) {
+      await asApp({ tenant: ids[`t${s}`], user: ids[`u${s}`] }, async (c) => {
+        for (const t of TABLES) {
+          const r = (await c.query(`SELECT count(*) FILTER (WHERE tenant_id <> $1)::int AS other FROM ${t}`, [ids[`t${s}`]])).rows[0];
+          assert.equal(r.other, 0, `${t} : aucune ligne d'une autre école`);
+        }
+        assert.equal((await c.query(`SELECT count(*)::int AS n FROM grades`)).rows[0].n, 1);
+      });
+    }
+    await asApp({ scope: 'public' }, async (c) => {
+      for (const t of TABLES) assert.equal((await c.query(`SELECT count(*)::int AS n FROM ${t}`)).rows[0].n, 0, `${t} sans contexte`);
+    });
+  });
+
+  test("impossible d'écrire chez une autre école ou de viser ses objets", async () => {
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('42501', c.query(`INSERT INTO subjects(tenant_id, code, name) VALUES ($1, 'PIRATE', 'Pirate')`, [ids.tb]));
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('23503', c.query(
+        `INSERT INTO class_courses(tenant_id, academic_year_id, class_id, subject_id, max_period, max_exam) VALUES ($1, $2, $3, $4, 10, 20)`,
+        [ids.ta, p6.yb, p6.cb, p6.subja]));
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('23503', c.query(`INSERT INTO grades(tenant_id, sheet_id, enrollment_id, score) VALUES ($1, $2, $3, 5)`, [ids.ta, p6.gsb, p6.ea]));
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      assert.equal((await c.query(`UPDATE grades SET score = 10 WHERE sheet_id = $1`, [p6.gsb])).rowCount, 0);
+      assert.equal((await c.query(`UPDATE report_publications SET status = 'cancelled' WHERE tenant_id = $1`, [ids.tb])).rowCount, 0);
+    });
+  });
+
+  test('fiche validée : cotes figées, jamais supprimées, historique en ajout seul', async () => {
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await assert.rejects(c.query(`UPDATE grades SET score = 9 WHERE sheet_id = $1`, [p6.gsa]), (e: any) => e.hint === 'SHEET_LOCKED');
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('42501', c.query(`DELETE FROM grades WHERE sheet_id = $1`, [p6.gsa]));
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      assert.ok((await c.query(`SELECT count(*)::int AS n FROM grade_history WHERE sheet_id = $1`, [p6.gsa])).rows[0].n >= 1);
+      await expectPgError('42501', c.query(`UPDATE grade_history SET new_score = 10 WHERE sheet_id = $1`, [p6.gsa]));
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await assert.rejects(c.query(`UPDATE grade_sheets SET status = 'draft', submitted_by = NULL, submitted_at = NULL, validated_by = NULL, validated_at = NULL WHERE id = $1`, [p6.gsa]),
+        (e: any) => e.hint === 'REASON_REQUIRED');
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await assert.rejects(c.query(`UPDATE class_courses SET max_period = 5 WHERE id = $1`, [p6.cca]), (e: any) => e.hint === 'GRADES_EXIST');
+    });
+  });
+
+  test('cote au-delà du maximum et validation par soi-même refusées', async () => {
+    await asApp({ tenant: ids.tb, user: ids.ub }, async (c) => {
+      await assert.rejects(c.query(`UPDATE grades SET score = 10.5 WHERE sheet_id = $1`, [p6.gsb]), (e: any) => e.hint === 'SCORE_ABOVE_MAX');
+    });
+    await asApp({ tenant: ids.tb, user: ids.ub }, async (c) => {
+      await c.query(`UPDATE grade_sheets SET status = 'submitted', submitted_by = $2, submitted_at = now() WHERE id = $1`, [p6.gsb, ids.ub]);
+      await expectPgError('23514', c.query(`UPDATE grade_sheets SET status = 'validated', validated_by = $2, validated_at = now() WHERE id = $1`, [p6.gsb, ids.ub]));
+    });
+  });
+
+  test('bulletin : publication seulement si tout est validé ; contenu publié immuable', async () => {
+    await asApp({ tenant: ids.tb, user: ids.ub }, async (c) => {
+      await assert.rejects(c.query(
+        `INSERT INTO report_publications(tenant_id, academic_year_id, class_id, period_id, data, published_by) VALUES ($1, $2, $3, $4, '{}', $5)`,
+        [ids.tb, p6.yb, p6.cb, p6.pb, ids.ub]), (e: any) => e.hint === 'NOT_READY');
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      const id = (await c.query(
+        `INSERT INTO report_publications(tenant_id, academic_year_id, class_id, period_id, data, published_by) VALUES ($1, $2, $3, $4, '{"v":1}', $5) RETURNING id`,
+        [ids.ta, p6.ya, p6.ca, p6.pa, ids.ua])).rows[0].id;
+      await c.query('SAVEPOINT s');
+      await expectPgError('42501', c.query(`UPDATE report_publications SET data = '{"v":2}' WHERE id = $1`, [id]));
+      await c.query('ROLLBACK TO SAVEPOINT s');
+      await expectPgError('42501', c.query(`DELETE FROM report_publications WHERE id = $1`, [id]));
+      await c.query('ROLLBACK TO SAVEPOINT s');
+      // Une période couverte par un bulletin publié ne se rouvre pas et sa conduite ne change plus.
+      await assert.rejects(c.query(
+        `UPDATE grade_sheets SET status = 'draft', submitted_by = NULL, submitted_at = NULL, validated_by = NULL, validated_at = NULL, last_reason = 'Erreur' WHERE id = $1`,
+        [p6.gsa]), (e: any) => e.hint === 'PUBLISHED');
+      await c.query('ROLLBACK TO SAVEPOINT s');
+      await assert.rejects(c.query(`UPDATE conduct_marks SET conduct = 'E' WHERE enrollment_id = $1`, [p6.ea]), (e: any) => e.hint === 'PUBLISHED');
+    });
+  });
+});

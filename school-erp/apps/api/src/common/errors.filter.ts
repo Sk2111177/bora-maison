@@ -48,6 +48,17 @@ const HINTS: Record<string, { status: number; code: string; message: string }> =
   BASE_CURRENCY_LOCKED: { status: 409, code: 'BASE_CURRENCY_LOCKED', message: 'La devise de référence ne peut plus changer : des paiements ou écritures existent déjà.' },
   PAY_CURRENCY_LOCKED: { status: 409, code: 'PAY_CURRENCY_LOCKED', message: 'La devise de paie ne peut plus changer : des éléments de salaire existent déjà.' },
   PAYSLIP_INCONSISTENT: { status: 409, code: 'PAYSLIP_INCONSISTENT', message: 'Bulletins incohérents : recalculez la paie avant de la valider.' },
+  GRADES_EXIST: { status: 409, code: 'GRADES_EXIST', message: 'Des cotes existent déjà : cet élément ne peut plus être modifié.' },
+  SCHEME_MISMATCH: { status: 409, code: 'SCHEME_MISMATCH', message: "Cette période n'appartient pas au barème de la classe." },
+  SHEET_STATE: { status: 409, code: 'SHEET_STATE', message: "Cette action n'est pas possible dans l'état actuel de la fiche." },
+  SHEET_INCOMPLETE: { status: 409, code: 'SHEET_INCOMPLETE', message: 'Fiche incomplète : chaque élève doit avoir une cote ou une absence.' },
+  SHEET_LOCKED: { status: 409, code: 'SHEET_LOCKED', message: 'Fiche remise ou validée : les cotes ne peuvent plus être modifiées.' },
+  PERIOD_NOT_OPEN: { status: 409, code: 'PERIOD_NOT_OPEN', message: "La période n'est pas ouverte à la saisie." },
+  SCORE_ABOVE_MAX: { status: 400, code: 'SCORE_ABOVE_MAX', message: 'Une cote dépasse le maximum du cours pour cette période.' },
+  NOT_IN_CLASS: { status: 400, code: 'NOT_IN_CLASS', message: "L'élève n'est pas inscrit dans cette classe." },
+  PUBLISHED: { status: 409, code: 'PUBLISHED', message: 'Un bulletin publié couvre cette période : annulez d’abord la publication.' },
+  NOT_READY: { status: 409, code: 'NOT_READY', message: 'Toutes les fiches de cotes des périodes concernées doivent être validées.' },
+  REASON_REQUIRED: { status: 400, code: 'REASON_REQUIRED', message: 'Motif obligatoire' },
   NOT_POSTED: { status: 500, code: 'NOT_POSTED', message: "Opération refusée : l'écriture comptable correspondante manque" },
 };
 

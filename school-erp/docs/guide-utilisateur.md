@@ -1,4 +1,4 @@
-# Guide utilisateur — Phases 1 à 5
+# Guide utilisateur — Phases 1 à 6
 
 ## Se connecter
 
@@ -292,6 +292,48 @@ Les exports *Journal de paie* et *Cotisations* donnent les montants à
 reverser à la CNSS, l'INPP, l'ONEM et l'État. Onglet *Cotisations* : taux en
 pourcentage (les taux proposés sont indicatifs, à vérifier), modifiables par
 la comptabilité ; un changement ne touche que les paies calculées ensuite.
+
+### Pédagogie et bulletins (Phase 6)
+
+**Mise en place** (menu *Pédagogie*, préfet ou direction) :
+1. onglet *Cours* : *Charger les cours usuels* (15 cours) puis ajoutez ou
+   renommez vos cours ;
+2. onglet *Barèmes* : *Créer les barèmes usuels* — trimestres au primaire
+   (P1, P2, EX1… 9 colonnes), semestres au secondaire (6 colonnes) ; les
+   classes sont rattachées selon leur cycle, ou une à une sur la fiche de la
+   classe ;
+3. onglet *Classes* → une classe : ajoutez les cours du programme avec leurs
+   maxima (examen = 2 × période par défaut) et l'enseignant ; *Recopier le
+   programme d'une autre classe*. Une fois des cotes saisies, maxima et cours
+   ne changent plus (l'enseignant peut toujours être remplacé) ;
+4. ouvrez la période à coter (onglet *Barèmes*, *Ouvrir*) ; clôturez-la à la
+   fin.
+
+**Saisie** (menu *Mes cours*, enseignant) : l'enseignant ne voit que les
+cours qui lui sont confiés. Il saisit une note (virgule acceptée, au demi-point
+près ou plus fin), ou choisit une absence « Justifiée » (exclue du calcul) ou « Non
+justifiée » (comptée 0). Une note supérieure au maximum est refusée.
+*Enregistrer* peut se faire en plusieurs fois ; *Remettre la fiche* exige une
+cote pour chaque élève et verrouille la fiche.
+
+**Validation** (préfet) : la fiche remise est relue puis *Validée*, ou
+*Renvoyée à l'enseignant* avec un motif. Celui qui a remis une fiche ne peut pas la valider.
+Une fiche validée peut être *Rouverte* avec un motif tant que les bulletins de
+la période ne sont pas publiés. L'onglet *Historique* montre chaque cote saisie
+ou modifiée (avant / après, par qui, quand).
+
+**Conduite** : le titulaire (désigné sur la fiche de la classe) saisit
+conduite, absences et appréciation de chaque élève par période (*Mes cours* →
+« Classes dont vous êtes titulaire »).
+
+**Bulletins** (menu *Bulletins*) : l'aperçu est marqué « PROVISOIRE » et
+indique les fiches manquantes. *Publier les bulletins* n'est possible que lorsque toutes les
+fiches jusqu'à la période choisie sont validées ; les bulletins publiés sont
+figés (totaux, pourcentages, places). Vue *Palmarès* (classement de la classe)
+ou *Bulletins* (un par élève, *Imprimer* : un bulletin par page) ; export CSV
+du palmarès. Pour corriger après publication : la direction utilise *Annuler la
+publication* (motif), le préfet rouvre la fiche, la corrige, la fait valider,
+puis republie ; l'ancienne version reste consultable, marquée « ANNULÉ ».
 
 ### Journal d'audit
 Historique non modifiable de toutes les opérations : qui, quand, quoi, depuis

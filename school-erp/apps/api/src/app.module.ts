@@ -23,6 +23,10 @@ import { HealthController } from './health.controller.js';
 import { EmployeesService } from './hr/employees.service.js';
 import { HrController } from './hr/hr.controller.js';
 import { PayrollService } from './hr/payroll.service.js';
+import { GradesService } from './pedagogy/grades.service.js';
+import { PedagogyController } from './pedagogy/pedagogy.controller.js';
+import { PedagogyService } from './pedagogy/pedagogy.service.js';
+import { ReportsService } from './pedagogy/reports.service.js';
 import { PlatformController } from './platform/platform.controller.js';
 import { PlatformService } from './platform/platform.service.js';
 import { SchoolController } from './tenant/school.controller.js';
@@ -38,7 +42,7 @@ export class AppModule {
     return {
       module: AppModule,
       controllers: [HealthController, AuthController, SchoolController, PlatformController, AcademicsController,
-        FinanceController, PublicReceiptController, AccountingController, HrController],
+        FinanceController, PublicReceiptController, AccountingController, HrController, PedagogyController],
       providers: [
         { provide: CONFIG, useValue: config },
         DbService,
@@ -57,6 +61,9 @@ export class AppModule {
         ExpensesService,
         EmployeesService,
         PayrollService,
+        PedagogyService,
+        GradesService,
+        ReportsService,
         { provide: APP_GUARD, useClass: AccessGuard },
         { provide: APP_FILTER, useClass: AllErrorsFilter },
       ],

@@ -18,7 +18,6 @@ const GIRLS = '#257de0';
 const BOYS = '#f47230';
 
 const UPCOMING = [
-  ['Phase 6', 'Gestion pédagogique et bulletins'],
   ['Phase 7', 'Espace parents, notifications, stocks'],
   ['Phase 8', 'Mode hors ligne, synchronisation, déploiement'],
 ];
@@ -84,7 +83,7 @@ export default function SchoolDashboard() {
       )}
 
       <Card title="Modules">
-        <p className="mb-3 text-sm text-slate-600">Version actuelle : <strong>Phase 5</strong> — établissement, utilisateurs, rôles, audit, export, années scolaires, classes, élèves, responsables, inscriptions, frais scolaires, paiements, reçus, taux USD/CDF, comptabilité en partie double, caisses, dépenses, états comptables, personnel et paie. Les modules suivants seront livrés et validés phase par phase :</p>
+        <p className="mb-3 text-sm text-slate-600">Version actuelle : <strong>Phase 6</strong> — établissement, utilisateurs, rôles, audit, export, années scolaires, classes, élèves, responsables, inscriptions, frais scolaires, paiements, reçus, taux USD/CDF, comptabilité en partie double, caisses, dépenses, états comptables, personnel et paie, cours et maxima, saisie et validation des cotes, bulletins et palmarès. Les modules suivants seront livrés et validés phase par phase :</p>
         <ul className="divide-y divide-slate-100 text-sm">
           {UPCOMING.map(([p, d]) => (
             <li key={p} className="flex gap-3 py-2"><span className="w-20 shrink-0 font-medium text-slate-500">{p}</span><span className="text-slate-700">{d}</span><span className="ml-auto shrink-0 text-xs text-slate-400">non disponible</span></li>

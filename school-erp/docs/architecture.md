@@ -383,6 +383,45 @@ Le caissier n'a aucun accès au personnel ni à la paie. Personne ne peut fixer
 sa propre rémunération, s'accorder une avance ou s'ajouter une prime
 (`SELF_EDIT_FORBIDDEN`, via le compte utilisateur lié à la fiche).
 
+## Schéma de la base (Phase 6 — pédagogie et bulletins, migration `0008_pedagogy_report_cards.sql`)
+
+| Table | Rôle | Règles garanties par la base |
+|---|---|---|
+| `subjects` | Catalogue des cours de l'école (code, intitulé, domaine, ordre) | code unique par école ; désactivable, jamais supprimé |
+| `grading_schemes` | Barème d'une année (libellé de tranche : Trimestre, Semestre, Période) | année clôturée ⇒ plus de modification |
+| `evaluation_periods` | Périodes et examens du barème (code, type période/examen, tranche 1–4, ordre, statut prévue/ouverte/clôturée) | ordre unique par barème ; structure figée dès qu'une fiche existe (`GRADES_EXIST`) |
+| `classes.grading_scheme_id` | Barème suivi par la classe | clé composite `(barème, année, école)` : le barème est de la même année |
+| `class_courses` | Programme d'une classe : cours, maximum par période et à l'examen, enseignant désigné | un cours par classe ; maxima, classe et cours figés et suppression interdite dès qu'une fiche existe |
+| `grade_sheets` | Fiche de cotes d'un cours pour une période (brouillon → remise → validée) | une fiche par cours et période ; période du barème de la classe (`SCHEME_MISMATCH`) ; validation seulement si tous les élèves inscrits ont une cote ou une absence (`SHEET_INCOMPLETE`) ; `validated_by <> submitted_by` ; retour en brouillon motivé (`REASON_REQUIRED`) ; réouverture interdite après publication (`PUBLISHED`) ; toute autre transition refusée (`SHEET_STATE`) |
+| `grades` | Cote d'un élève : note ou absence justifiée / non justifiée | jamais supprimée ; modifiable seulement sur une fiche en brouillon (`SHEET_LOCKED`) d'une période ouverte (`PERIOD_NOT_OPEN`) ; note ≤ maximum (`SCORE_ABOVE_MAX`) ; élève inscrit dans la classe (`NOT_IN_CLASS`) ; auteur posé par la base |
+| `grade_history` | Historique de chaque saisie et modification de cote | alimenté par déclencheur ; ajout seul |
+| `conduct_marks` | Conduite (E, TB, B, AB, M, MA), absences et appréciation par élève et période | période ouverte et non publiée |
+| `report_publications` | Bulletins publiés d'une classe jusqu'à une période : instantané JSON figé | une seule publication active par classe et période ; publication refusée tant qu'une fiche jusqu'à cette période n'est pas validée (`NOT_READY`) ; contenu immuable ; seule évolution : annulation motivée ; jamais supprimée |
+
+Verrou applicatif `pg_advisory_xact_lock(10, …)` sur la classe pendant la
+publication. Le calcul (`apps/api/src/pedagogy/report-calc.ts`) est une
+fonction pure en entiers (centièmes) : pourcentage arrondi au dixième (demi
+supérieur) ; absence non justifiée = 0 comptée dans le maximum, absence
+justifiée exclue du calcul ; colonnes de tranche (« TOT TRIM n ») seulement
+quand la tranche est complète, « TOTAL GÉNÉRAL » quand toutes les périodes
+sont incluses ; places ex aequo (1, 2, 2, 4) comparées par produit en croix ;
+seuil de réussite 50 %.
+
+| Permission | Usage | Rôles par défaut |
+|---|---|---|
+| `school.pedagogy.read` | Consulter cours, barèmes, programmes | direction, responsable pédagogique, préfet, enseignant, secrétaire |
+| `school.pedagogy.manage` | Catalogue, barèmes, programmes, enseignants désignés | propriétaire, directeur, responsable pédagogique, préfet |
+| `school.grades.read` | Voir toutes les fiches | propriétaire, directeur, responsable pédagogique, préfet |
+| `school.grades.enter` | Saisir et remettre les cotes **de ses cours** ; conduite de sa classe (titulaire) | idem + enseignant |
+| `school.grades.validate` | Ouvrir/clôturer les périodes ; valider, renvoyer, rouvrir une fiche (jamais celle qu'on a remise) | propriétaire, directeur, responsable pédagogique, préfet |
+| `school.grades.export` | Palmarès CSV | propriétaire, directeur, responsable pédagogique, préfet |
+| `school.reports.read` / `.publish` | Consulter / publier les bulletins | lecture : + secrétaire ; publication : direction, responsable pédagogique, préfet |
+| `school.reports.cancel` | Annuler une publication | propriétaire, directeur |
+
+Un enseignant n'accède qu'aux cours où il est désigné (`NOT_YOUR_COURSE`),
+contrôlé côté serveur à partir de son appartenance à l'école, jamais d'un
+identifiant transmis par le navigateur.
+
 ## Règles pour les phases suivantes
 
 Toute nouvelle table propre à une école doit :
