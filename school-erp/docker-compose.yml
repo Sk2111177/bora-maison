@@ -82,7 +82,8 @@ services:
       - ./scripts:/scripts:ro
       - ${BACKUP_HOST_DIR:-./backups}:/backups
     entrypoint: ["/bin/sh", "-c", "while true; do /scripts/backup.sh || echo 'BACKUP FAILED'; sleep 86400; done"]
-    depends_on: { db: { condition: service_healthy } }
+    # Après les migrations : la première sauvegarde contient le schéma complet.
+    depends_on: { migrate: { condition: service_completed_successfully } }
 
   # Test de restauration hebdomadaire de la dernière sauvegarde (base temporaire,
   # contrôle d'intégrité SHA-256, RLS, isolation erp_app). Résultat dans les logs :
@@ -98,7 +99,7 @@ services:
       - ./scripts:/scripts:ro
       - ${BACKUP_HOST_DIR:-./backups}:/backups:ro
     entrypoint: ["/bin/sh", "-c", "sleep 3600; while true; do LAST=$$(ls -t /backups/school_erp-*.dump 2>/dev/null | head -1); if [ -n \"$$LAST\" ]; then /scripts/restore-verify.sh \"$$LAST\" || echo 'RESTORE TEST FAILED'; else echo 'RESTORE TEST FAILED: no backup found'; fi; sleep 604800; done"]
-    depends_on: { db: { condition: service_healthy } }
+    depends_on: { migrate: { condition: service_completed_successfully } }
 
 volumes:
   pgdata:

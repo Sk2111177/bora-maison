@@ -138,7 +138,8 @@ Ce qui fonctionne aujourd'hui (Phases 1 à 8) :
 - **248 tests automatisés** (dont l'isolation RLS testée directement en base
   et 24 tests de sécurité : injection SQL, accès croisés, CSRF, sessions
   falsifiées, débit, entrées malformées) + un scénario navigateur hors ligne
-  de bout en bout (`scripts/e2e-offline.mjs`).
+  de bout en bout (`scripts/e2e-offline.mjs`), rejoué aussi sur les images
+  Docker de production.
 
 ## Démarrage rapide (développement)
 

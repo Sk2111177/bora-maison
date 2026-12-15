@@ -54,9 +54,32 @@ modifiée bloque le démarrage, par sécurité.)
 
 ### Derrière un proxy d'entreprise (build)
 
+Construire les deux images à la main, puis démarrer sans reconstruire :
+
 ```bash
-docker build --secret id=npm_ca,src=/chemin/ca.crt --build-arg HTTPS_PROXY=... -f deploy/Dockerfile.api -t school-erp-api .
+docker build --network host --secret id=npm_ca,src=/chemin/ca.crt --build-arg HTTPS_PROXY=http://proxy:port \
+  -f deploy/Dockerfile.api -t school-erp-api .
+docker build --network host --secret id=npm_ca,src=/chemin/ca.crt --build-arg HTTPS_PROXY=http://proxy:port \
+  -f deploy/Dockerfile.web -t school-erp-web .
+docker compose --env-file .env.docker --profile tls --profile backup up -d --no-build
 ```
+
+### Liste de contrôle de mise en production
+
+1. Nom de domaine pointant vers le serveur ; ports 80 et 443 ouverts (profil `tls`).
+2. `.env.docker` : tous les secrets générés (`openssl`), `DOMAIN` et
+   `ALLOWED_ORIGINS=https://<domaine>` renseignés, `COOKIE_SECURE=true`.
+3. `DATA_ENCRYPTION_KEY` et les mots de passe copiés dans un coffre **hors du serveur**.
+4. Copie hors site des sauvegardes : `BACKUP_UPLOAD_CMD` (voir `docs/sauvegarde.md`)
+   ou synchronisation du dossier `BACKUP_HOST_DIR`.
+5. Démarrage avec `--profile tls --profile backup` ; vérifier
+   `docker compose ps` (api *healthy*) et
+   `docker compose logs backup restore-check`.
+6. Créer le super administrateur, activer sa MFA, changer son mot de passe.
+7. **Ne pas** charger les données de démonstration.
+8. Pour chaque école : créer l'établissement, puis dans *Paramètres →
+   Sécurité des comptes*, exiger la MFA des comptes sensibles.
+9. Avant la commercialisation : test d'intrusion par un tiers (recommandé).
 
 ## 2. Installation manuelle
 

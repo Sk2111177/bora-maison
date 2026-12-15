@@ -80,11 +80,33 @@ schema version: 0010_offline_security.sql
 RESTORE TEST PASSED
 ```
 
+## Pile Docker de production (vérifiée de bout en bout)
+
+Images `school-erp-api` et `school-erp-web` construites, puis
+`docker compose --profile backup up` avec des secrets générés :
+
+- `migrate` applique les 10 migrations puis s'arrête ; `api` démarre en mode
+  production et passe son contrôle de santé ; `web` répond.
+- Création du premier super administrateur (`create-platform-admin.js`).
+- Sauvegarde dans le conteneur `backup` puis `restore-verify.sh` dans le
+  conteneur `restore-check` : `RESTORE TEST PASSED`.
+- Démarrage **refusé** avec les secrets du fichier d'exemple, avec un secret
+  « change-me » et avec `ALLOWED_ORIGINS` vide.
+- Données de démonstration chargées dans cette pile d'essai jetable, puis :
+  - scénario hors ligne `e2e-offline.mjs` **réussi** contre les images de
+    production (service worker, CSP, chiffrement, synchronisation) ;
+  - parcours automatique de **390 pages** avec 6 rôles (propriétaire,
+    caissier, comptable, enseignante, parent, économe) : aucune erreur
+    JavaScript, aucun blocage CSP, aucune erreur serveur.
+- Correction apportée : `backup` et `restore-check` attendent désormais la fin
+  des migrations (la toute première sauvegarde était sinon presque vide).
+
+La CI GitHub (tests + `npm audit`) est **verte** sur la pull request.
+
 ## Vérifications manuelles
 
 - `tsc --noEmit` et `next build` du web sans erreur ; en-tête CSP présent.
 - `npm audit` (racine du projet) : 0 vulnérabilité.
-- `docker compose config` valide (profils `tls` et `backup`).
 - Captures d'écran mobiles de la page « Saisie hors ligne » (en attente puis confirmé).
 
 ## Limites connues (à lire avant la mise en production)
@@ -109,14 +131,9 @@ RESTORE TEST PASSED
   plusieurs instances de l'API.
 - **Aucun test d'intrusion par un tiers** n'a été réalisé : recommandé avant
   la commercialisation.
-- **CI** : le workflow GitHub (tests, `npm audit`) n'a pas été exécuté depuis
-  cet environnement ; les mêmes commandes ont été lancées localement.
-- **Images Docker** : le fichier Compose a été validé (`docker compose config`)
-  mais les images n'ont pas pu être construites ici (pas de démon Docker
-  disponible dans cet environnement) ; à faire lors de la première
-  installation.
 - **Navigateurs réels** : testé sur Chromium (ordinateur et format mobile).
   Safari iOS, Firefox et les installations PWA sur appareils physiques n'ont
-  pas été testés ici.
+  pas été testés ici. Le profil `tls` (Caddy, certificat Let's Encrypt)
+  nécessite un vrai nom de domaine et n'a pas pu être essayé.
 - Aucun SMS ni e-mail n'est envoyé (aucun fournisseur configuré) ; pas de
   stockage objet pour les documents (logo par URL https).
