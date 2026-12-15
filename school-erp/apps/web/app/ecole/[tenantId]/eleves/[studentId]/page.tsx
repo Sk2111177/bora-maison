@@ -94,6 +94,11 @@ export default function StudentPage() {
                     <div className="font-medium">{g.full_name} {g.is_primary && <Pill tone="blue">Contact principal</Pill>}</div>
                     <div className="text-slate-600">{RELATIONSHIPS[g.relationship]}{g.phone ? ` · ${g.phone}` : ''}{g.email ? ` · ${g.email}` : ''}</div>
                     {g.profession && <div className="text-xs text-slate-500">{g.profession}</div>}
+                    {g.user_id && <div className="mt-1"><Pill tone="green">Espace parent ouvert</Pill></div>}
+                    {can('school.parents.manage') && w && (
+                      <PortalAccess guardianId={g.id} open={!!g.user_id} email={g.email} tenantId={t}
+                        onDone={(text) => { setMsg({ kind: 'success', text }); load(); }} onError={(text) => setMsg({ kind: 'error', text })} />
+                    )}
                   </div>
                   {w && can('school.students.update') && (
                     <button className="text-xs text-red-700 hover:underline" onClick={() => {
@@ -264,5 +269,51 @@ function EnrollStudent({ tenantId, studentId, onSubmit }: { tenantId: string; st
         <div className="sm:col-span-4"><Button>Inscrire</Button></div>
       </form>
     </Card>
+  );
+}
+
+/** Ouvre ou retire l'accès à l'espace parent d'un responsable (secrétariat, direction). */
+function PortalAccess({ guardianId, open, email, tenantId, onDone, onError }: {
+  guardianId: string; open: boolean; email: string | null; tenantId: string; onDone: (msg: string) => void; onError: (msg: string) => void;
+}) {
+  const [show, setShow] = useState(false);
+  const [f, setF] = useState({ email: email ?? '', password: '' });
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const r = await api<{ email: string; accountCreated: boolean }>(`/school/guardians/${guardianId}/portal-access`, {
+        method: 'POST', tenantId, body: { email: f.email.trim() || null, initialPassword: f.password || null },
+      });
+      setShow(false);
+      onDone(r.accountCreated
+        ? `Espace parent ouvert : compte créé pour ${r.email}. Communiquez-lui le mot de passe initial ; il devra le changer.`
+        : `Espace parent ouvert pour le compte existant ${r.email}.`);
+    } catch (err) { onError((err as Error).message); } finally { setBusy(false); }
+  }
+  async function revoke() {
+    const reason = window.prompt("Retirer l'accès à l'espace parent ?\n\nLe compte ne verra plus cet enfant. Motif (obligatoire) :");
+    if (reason === null) return;
+    try {
+      await api(`/school/guardians/${guardianId}/portal-revoke`, { method: 'POST', tenantId, body: { reason } });
+      onDone('Accès à l’espace parent retiré.');
+    } catch (err) { onError((err as Error).message); }
+  }
+
+  if (open) return <button className="mt-1 block text-xs text-red-700 hover:underline" onClick={revoke}>Retirer l’accès à l’espace parent</button>;
+  if (!show) return <button className="mt-1 block text-xs text-brand-700 hover:underline" onClick={() => setShow(true)}>Ouvrir l’espace parent</button>;
+  return (
+    <form onSubmit={submit} className="mt-2 grid gap-2 rounded-lg bg-slate-50 p-3 sm:grid-cols-2">
+      <Field label="E-mail de connexion"><Input type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+      <Field label="Mot de passe initial" hint="Exigé si le compte n’existe pas encore (10 caractères au moins, trois types de caractères)">
+        <Input type="password" autoComplete="new-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
+      </Field>
+      <div className="flex gap-2 sm:col-span-2">
+        <Button type="submit" disabled={busy}>Ouvrir l’accès</Button>
+        <Button type="button" variant="secondary" onClick={() => setShow(false)}>Annuler</Button>
+      </div>
+    </form>
   );
 }

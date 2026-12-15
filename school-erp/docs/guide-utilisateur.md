@@ -1,4 +1,4 @@
-# Guide utilisateur — Phases 1 à 6
+# Guide utilisateur — Phases 1 à 7
 
 ## Se connecter
 
@@ -334,6 +334,65 @@ ou *Bulletins* (un par élève, *Imprimer* : un bulletin par page) ; export CSV
 du palmarès. Pour corriger après publication : la direction utilise *Annuler la
 publication* (motif), le préfet rouvre la fiche, la corrige, la fait valider,
 puis republie ; l'ancienne version reste consultable, marquée « ANNULÉ ».
+
+### Parents, communiqués, notifications (Phase 7)
+
+**Ouvrir l'espace parent** (secrétariat, direction) : fiche de l'élève →
+*Parents / responsables* → *Ouvrir l'espace parent* sous le responsable.
+Indiquez son e-mail de connexion ; s'il n'a pas encore de compte, fixez un mot
+de passe initial (10 caractères au moins, trois types de caractères) et
+communiquez-le-lui en main propre. Un responsable de plusieurs élèves voit tous
+ses enfants avec le même compte. *Retirer* (avec un motif) coupe l'accès.
+
+**Espace parent** (menu *Mes enfants*) : pour chaque enfant, la classe, le
+solde restant **par devise**, le nombre de bulletins. Sur la fiche d'un enfant :
+*Scolarité* (parcours), *Frais et paiements* (frais, paiements, copie en ligne
+de chaque reçu avec son QR code de vérification), *Bulletins* (seulement les
+bulletins publiés, réduits à l'enfant, imprimables). L'onglet *Communiqués*
+liste ceux qui concernent l'école, les parents ou la classe de ses enfants.
+Un parent ne voit jamais les autres élèves ni aucun module de gestion.
+
+**Notifications** (menu *Notifications*, nombre de non lues) : paiement reçu
+ou annulé, bulletin publié ou retiré (parents), communiqué, stock sous le seuil
+(gestionnaires du stock). Cliquer ouvre la page concernée et marque la
+notification lue ; *Tout marquer comme lu*. Les notifications restent **dans
+l'application** : aucun SMS ni e-mail n'est envoyé.
+
+**Communiqués** (menu *Communiqués*) : titre, message, destinataires (toute
+l'école, tous les parents, le personnel, ou les parents d'une classe) ; le
+nombre de destinataires ayant un compte s'affiche avant de publier. Un
+communiqué publié ne se modifie pas : pour corriger, *Retirer* (motif) puis
+publier un nouveau communiqué.
+
+### Stocks (Phase 7)
+
+**Articles** (menu *Stocks*, économe) : *Nouvel article* — code, nom,
+catégorie, unité (boîte, pièce, rame…), seuil d'alerte. Le tableau montre le
+stock, le dernier coût d'achat et le badge « Stock bas ». La valeur estimée
+est donnée **par devise** (jamais additionnée). L'unité ne change plus après
+le premier mouvement ; un article inutilisé se *désactive*.
+
+**Entrées et sorties** (fiche de l'article) : entrée = achat (coût unitaire et
+devise, fournisseur, n° de facture), don ou retour ; sortie = remise (à qui :
+classe, enseignant, service — obligatoire), perte ou casse (motif
+obligatoire). Une sortie supérieure au stock est refusée. Un double clic ou
+une connexion qui coupe n'enregistre jamais deux fois le même mouvement.
+L'achat lui-même se comptabilise dans *Dépenses* : le module stock ne passe
+aucune écriture comptable.
+
+**Corriger une erreur** : *Annuler* le mouvement (motif). L'annulation est
+faite par **une autre personne** que celle qui l'a saisi (comptable ou
+direction) ; le mouvement reste visible, grisé, avec son annulation.
+
+**Inventaire** (*Stocks* → *Inventaires*) : l'économe *Commence un
+inventaire*, saisit les quantités réellement comptées (laisser vide un article
+non compté) et *Enregistre* autant de fois que nécessaire. Le comptable ou la
+direction *Valide l'inventaire* : chaque écart devient un ajustement daté et
+tracé ; celui qui a compté ne peut pas valider. Un inventaire peut être
+*annulé* (motif) tant qu'il n'est pas validé.
+
+**Mouvements** (*Stocks* → *Mouvements*) : journal filtré par période et type,
+export CSV ; *Exporter (CSV)* sur la page *Stocks* donne l'état des stocks.
 
 ### Journal d'audit
 Historique non modifiable de toutes les opérations : qui, quand, quoi, depuis

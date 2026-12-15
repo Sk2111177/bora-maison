@@ -11,6 +11,7 @@ import { SUGGESTED_FEE_TYPES } from '../finance/fees.service.js';
 import { convert, fromCents, toCents, toMicro, type Currency } from '../finance/money.js';
 import { seedPayroll, type PayrollSeedOptions } from './seed-payroll.js';
 import { seedPedagogy, type PedagogySeedOptions } from './seed-pedagogy.js';
+import { seedPhase7, type Phase7SeedOptions } from './seed-phase7.js';
 
 export const DEMO_PASSWORD = 'Demo!2026-erp';
 export const DEMO_PLATFORM_TOTP_SECRET = 'KRUGS4ZANFZSAYJAMRSW233TMVRXEZLU';
@@ -28,6 +29,8 @@ const SCHOOLS = [
       ['enseignante@batisseurs.demo', 'Ruth Masika', ['teacher']],
       ['enseignant.partage@ecoles.demo', 'Jonas Baraka', ['teacher']],
       ['parent@batisseurs.demo', 'Sifa Neema', ['parent']],
+      ['econome@batisseurs.demo', 'Fiston Kambale', ['storekeeper']],
+      ['secretaire@batisseurs.demo', 'Aline Kavugho', ['secretary']],
     ],
   },
   {
@@ -39,6 +42,7 @@ const SCHOOLS = [
       ['rh@colombe.demo', 'Bienvenu Cirhuza', ['hr_manager']],
       ['enseignant.partage@ecoles.demo', 'Jonas Baraka', ['teacher', 'prefect']],
       ['parent@colombe.demo', 'Josué Akonkwa', ['parent']],
+      ['econome@colombe.demo', 'Espoir Bisimwa', ['storekeeper']],
     ],
   },
 ] as const;
@@ -52,6 +56,20 @@ const PEDAGOGY: Record<string, Omit<PedagogySeedOptions, 'tenantId'>> = {
   'la-colombe': {
     prefectEmail: 'enseignant.partage@ecoles.demo', directorEmail: 'directeur@colombe.demo', seed: 707,
     teachers: { MATH: 'enseignant.partage@ecoles.demo' },
+  },
+};
+
+// Phase 7 : espace parent, communiqués, stocks.
+const PHASE7: Record<string, Omit<Phase7SeedOptions, 'tenantId'>> = {
+  'les-batisseurs': {
+    parentEmail: 'parent@batisseurs.demo', directorEmail: 'secretaire@batisseurs.demo', prefectEmail: 'prefet@batisseurs.demo',
+    storekeeperEmail: 'econome@batisseurs.demo', validatorEmail: 'comptable@batisseurs.demo', currency: 'USD',
+    costs: { 'CRAIE-B': '2.50', 'CAHIER-96': '0.45', 'RAME-A4': '6.00', 'ENCRE-IMP': '28.00', 'UNIF-P': '12.00' },
+  },
+  'la-colombe': {
+    parentEmail: 'parent@colombe.demo', directorEmail: 'directeur@colombe.demo', prefectEmail: 'enseignant.partage@ecoles.demo',
+    storekeeperEmail: 'econome@colombe.demo', validatorEmail: 'comptable@colombe.demo', currency: 'CDF',
+    costs: { 'CRAIE-B': '7000.00', 'CAHIER-96': '1200.00', 'RAME-A4': '17000.00', 'ENCRE-IMP': '78000.00', 'UNIF-P': '35000.00' },
   },
 };
 
@@ -579,6 +597,9 @@ try {
       // Phase 6 : cours, cotes, bulletins.
       const p = await seedPedagogy(appUrl, { tenantId, ...PEDAGOGY[s.slug] });
       console.log(`  ${s.name} — pédagogie et bulletins : ${JSON.stringify(p)}`);
+      // Phase 7 : espace parent, communiqués, stocks.
+      const q = await seedPhase7(appUrl, { tenantId, ...PHASE7[s.slug] });
+      console.log(`  ${s.name} — parents, communiqués, stocks : ${JSON.stringify(q)}`);
     }
   }
   console.log('Demo data ready.');

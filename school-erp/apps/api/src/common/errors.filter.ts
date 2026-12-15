@@ -59,6 +59,14 @@ const HINTS: Record<string, { status: number; code: string; message: string }> =
   PUBLISHED: { status: 409, code: 'PUBLISHED', message: 'Un bulletin publié couvre cette période : annulez d’abord la publication.' },
   NOT_READY: { status: 409, code: 'NOT_READY', message: 'Toutes les fiches de cotes des périodes concernées doivent être validées.' },
   REASON_REQUIRED: { status: 400, code: 'REASON_REQUIRED', message: 'Motif obligatoire' },
+  ANNOUNCEMENT_IMMUTABLE: { status: 409, code: 'ANNOUNCEMENT_IMMUTABLE', message: 'Un communiqué publié ne se modifie pas : retirez-le et publiez-en un nouveau.' },
+  ALREADY_WITHDRAWN: { status: 409, code: 'ALREADY_WITHDRAWN', message: 'Ce communiqué est déjà retiré.' },
+  ITEM_INACTIVE: { status: 409, code: 'ITEM_INACTIVE', message: 'Cet article est désactivé.' },
+  NOT_REVERSIBLE: { status: 409, code: 'NOT_REVERSIBLE', message: 'Seules les entrées et les sorties peuvent être annulées (un écart d’inventaire se corrige par un nouvel inventaire).' },
+  SELF_REVERSAL_FORBIDDEN: { status: 403, code: 'SELF_REVERSAL_FORBIDDEN', message: 'Un mouvement est annulé par une autre personne que celle qui l’a saisi.' },
+  SELF_VALIDATE_FORBIDDEN: { status: 403, code: 'SELF_VALIDATE_FORBIDDEN', message: 'Vous ne pouvez pas valider ce que vous avez vous-même saisi.' },
+  COUNT_STATE: { status: 409, code: 'COUNT_STATE', message: 'Cet inventaire est déjà validé ou annulé.' },
+  STOCK_INSUFFICIENT: { status: 409, code: 'STOCK_INSUFFICIENT', message: 'Stock insuffisant pour cette sortie.' },
   NOT_POSTED: { status: 500, code: 'NOT_POSTED', message: "Opération refusée : l'écriture comptable correspondante manque" },
 };
 

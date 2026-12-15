@@ -29,6 +29,8 @@ export interface Enrollment {
 export interface Guardian {
   id: string; full_name: string; phone: string | null; phone2: string | null; email: string | null; address: string | null;
   profession: string | null; relationship: string; is_primary: boolean; can_pickup: boolean;
+  /** Compte de l'espace parent relié à ce responsable (Phase 7). */
+  user_id?: string | null;
 }
 export interface StudentDetail extends Omit<StudentRow, 'enrollment_id' | 'class_id' | 'class_name' | 'enrollment_status'> {
   birth_place: string | null; nationality: string; address: string | null; phone: string | null; email: string | null;

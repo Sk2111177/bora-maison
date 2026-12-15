@@ -5,6 +5,9 @@ import { hashPassword, validatePasswordStrength } from '../common/crypto.js';
 import { DbService, type DbClient } from '../db/db.service.js';
 import { exportTenantData } from './export.js';
 
+/** Permissions limitées par construction aux données de la personne elle-même. */
+const SELF_SCOPED_PERMISSIONS = new Set(['school.portal.access']);
+
 export const PROFILE_FIELDS = [
   'name', 'legal_name', 'logo_url', 'address', 'city', 'province', 'country',
   'phone', 'email', 'website', 'base_currency', 'timezone',
@@ -208,7 +211,9 @@ export class SchoolService {
       if (r.code === 'owner' && !iAmOwner) {
         throw new ForbiddenException({ code: 'OWNER_ONLY', message: 'Seul un propriétaire peut gérer le rôle propriétaire' });
       }
-      const missing = (r.perms as string[]).filter((p) => !ctx.permissions.has(p));
+      // « Espace parent » ne donne accès qu'aux enfants rattachés au compte lui-même :
+      // ce n'est pas une élévation de droits, tout gestionnaire d'utilisateurs peut l'attribuer.
+      const missing = (r.perms as string[]).filter((p) => !ctx.permissions.has(p) && !SELF_SCOPED_PERMISSIONS.has(p));
       if (missing.length) {
         throw new ForbiddenException({ code: 'ESCALATION_DENIED', message: 'Vous ne pouvez pas attribuer des droits que vous ne possédez pas', missing });
       }

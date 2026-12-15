@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Card, StatusBadge, Table, Td } from '@/components/ui';
@@ -18,7 +19,6 @@ const GIRLS = '#257de0';
 const BOYS = '#f47230';
 
 const UPCOMING = [
-  ['Phase 7', 'Espace parents, notifications, stocks'],
   ['Phase 8', 'Mode hors ligne, synchronisation, déploiement'],
 ];
 
@@ -26,6 +26,10 @@ export default function SchoolDashboard() {
   const { ctx, can } = useSchool();
   const t = ctx.tenant.id;
   const [stats, setStats] = useState<Stats | null>(null);
+  const router = useRouter();
+  // Un parent (sans accès à la gestion) arrive directement dans son espace.
+  const parentOnly = can('school.portal.access') && !can('school.students.read');
+  useEffect(() => { if (parentOnly) router.replace(`/ecole/${t}/parent`); }, [parentOnly, router, t]);
   useEffect(() => {
     if (can('school.enrollments.read')) api<Stats>('/school/stats/enrollment', { tenantId: t }).then(setStats).catch(() => undefined);
   }, [t, can]);
@@ -83,7 +87,7 @@ export default function SchoolDashboard() {
       )}
 
       <Card title="Modules">
-        <p className="mb-3 text-sm text-slate-600">Version actuelle : <strong>Phase 6</strong> — établissement, utilisateurs, rôles, audit, export, années scolaires, classes, élèves, responsables, inscriptions, frais scolaires, paiements, reçus, taux USD/CDF, comptabilité en partie double, caisses, dépenses, états comptables, personnel et paie, cours et maxima, saisie et validation des cotes, bulletins et palmarès. Les modules suivants seront livrés et validés phase par phase :</p>
+        <p className="mb-3 text-sm text-slate-600">Version actuelle : <strong>Phase 7</strong> — établissement, utilisateurs, rôles, audit, export, années scolaires, classes, élèves, responsables, inscriptions, frais scolaires, paiements, reçus, taux USD/CDF, comptabilité en partie double, caisses, dépenses, états comptables, personnel et paie, cours et maxima, saisie et validation des cotes, bulletins et palmarès, espace parents, notifications, communiqués, stocks et inventaires. Les modules suivants seront livrés et validés phase par phase :</p>
         <ul className="divide-y divide-slate-100 text-sm">
           {UPCOMING.map(([p, d]) => (
             <li key={p} className="flex gap-3 py-2"><span className="w-20 shrink-0 font-medium text-slate-500">{p}</span><span className="text-slate-700">{d}</span><span className="ml-auto shrink-0 text-xs text-slate-400">non disponible</span></li>

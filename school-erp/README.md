@@ -15,7 +15,7 @@ Row-Level Security.
 | **4** | Comptabilité en partie double, caisses, dépenses, rapports | ✅ **livrée et testée** |
 | **5** | Ressources humaines et paie | ✅ **livrée et testée** |
 | **6** | Pédagogie et bulletins | ✅ **livrée et testée** |
-| 7 | Parents, notifications, stocks | à faire |
+| **7** | Parents, notifications, stocks | ✅ **livrée et testée** |
 | 8 | PWA hors ligne, synchronisation, tests de sécurité, déploiement | à faire (manifeste PWA seulement) |
 
 Ce qui fonctionne aujourd'hui (Phases 1 à 4) :
@@ -102,10 +102,27 @@ Ce qui fonctionne aujourd'hui (Phases 1 à 4) :
   d'instantané figé ; correction = annulation motivée puis republication
   (l'ancienne version reste consultable, marquée « ANNULÉ »). Palmarès,
   bulletins imprimables (un par page), export CSV.
-- **203 tests automatisés** dont l'isolation RLS testée directement en base.
+- **Parents, notifications, stocks (Phase 7)** : **espace parent** ouvert par
+  le secrétariat pour un responsable (compte créé ou existant, retrait motivé) ;
+  le parent ne voit **que ses enfants** (contrôle serveur à partir de son
+  compte) : scolarité, frais et solde par devise, reçus (copie en ligne),
+  bulletins publiés réduits à son enfant, communiqués. **Notifications dans
+  l'application** créées par la base elle-même : paiement reçu ou annulé,
+  bulletin publié ou retiré, communiqué, stock sous le seuil ; chacun ne lit
+  que les siennes. **Communiqués** à toute l'école, aux parents, au personnel
+  ou aux parents d'une classe, avec aperçu du nombre de destinataires ;
+  immuables, retrait motivé. **Stocks** (rôle *Économe*) : articles, entrées
+  (achat, don, retour) avec coût unitaire et devise, sorties (remise, perte
+  motivée), niveau = somme des mouvements, **jamais négatif** (contrôlé en
+  base sous verrou), saisie idempotente, annulation motivée **par une autre
+  personne**, inventaire compté par l'économe et **validé par une autre
+  personne** (écarts → ajustements), alerte de stock bas, valeur estimée par
+  devise, exports CSV. Aucun SMS ni e-mail n'est envoyé (aucun fournisseur
+  configuré).
+- **224 tests automatisés** dont l'isolation RLS testée directement en base.
 
-Les modules des phases 7 et 8 **n'existent pas encore** ; l'interface les
-signale comme « non disponible ».
+Les fonctions de la phase 8 (hors ligne, synchronisation) **n'existent pas
+encore**.
 
 ## Démarrage rapide (développement)
 
@@ -141,9 +158,13 @@ Mot de passe commun : `Demo!2026-erp`
 | `rh@batisseurs.demo` | Responsable RH — personnel, salaires, préparation de la paie |
 | `prefet@batisseurs.demo` | Préfet des études — programmes, ouverture des périodes, validation des fiches, publication des bulletins |
 | `enseignante@batisseurs.demo` | Enseignante — Français et Sciences dans les classes du primaire (« Mes cours ») |
-| `parent@batisseurs.demo` | Parent (espace parent en Phase 7) |
+| `secretaire@batisseurs.demo` | Secrétaire — élèves, ouverture des espaces parents, communiqués |
+| `econome@batisseurs.demo` | Économe — stocks : articles, entrées, sorties, inventaires (validés par le comptable) |
+| `parent@batisseurs.demo` | Parent — espace parent relié à un responsable de trois enfants inscrits |
 | `proprietaire@colombe.demo` | Propriétaire — Complexe Scolaire La Colombe (CDF) |
 | `comptable@colombe.demo` | Comptable **et** caissier — La Colombe |
+| `econome@colombe.demo` | Économe — La Colombe |
+| `parent@colombe.demo` | Parent — La Colombe |
 | `rh@colombe.demo` | Responsable RH — La Colombe (la paie y est validée par la directrice) |
 | `enseignant.partage@ecoles.demo` | Enseignant de mathématiques aux Bâtisseurs, enseignant + préfet à La Colombe |
 
@@ -175,6 +196,7 @@ npm test
 - [Validation de la Phase 4](docs/validation-phase4.md)
 - [Validation de la Phase 5](docs/validation-phase5.md)
 - [Validation de la Phase 6](docs/validation-phase6.md)
+- [Validation de la Phase 7](docs/validation-phase7.md)
 
 ## Structure
 

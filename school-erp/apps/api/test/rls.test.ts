@@ -743,3 +743,136 @@ describe('RLS — Phase 6 : pédagogie et bulletins', () => {
     });
   });
 });
+
+describe('RLS — Phase 7 : parents, notifications, communiqués, stocks', () => {
+  const p7: Record<string, string> = {};
+
+  before(async () => {
+    const c = ownerClient();
+    await c.connect();
+    try {
+      const q = async (sql: string, params: unknown[]) => (await c.query(sql, params)).rows[0]?.id as string;
+      // Un second membre de A (le parent), deux élèves dont un seul est son enfant.
+      p7.uc = await q(`INSERT INTO users(email, full_name, password_hash) VALUES ('parent-a@test.local', 'Parent A', 'x') RETURNING id`, []);
+      await c.query(`INSERT INTO memberships(tenant_id, user_id) VALUES ($1, $2)`, [ids.ta, p7.uc]);
+      p7.s1 = await q(`INSERT INTO students(tenant_id, matricule, last_name, first_name, gender) VALUES ($1, '2023-00701', 'ENFANT', 'Du parent', 'F') RETURNING id`, [ids.ta]);
+      p7.s2 = await q(`INSERT INTO students(tenant_id, matricule, last_name, first_name, gender) VALUES ($1, '2023-00702', 'AUTRE', 'Famille', 'M') RETURNING id`, [ids.ta]);
+      p7.g = await q(`INSERT INTO guardians(tenant_id, full_name, user_id) VALUES ($1, 'Parent A', $2) RETURNING id`, [ids.ta, p7.uc]);
+      await c.query(`INSERT INTO student_guardians(tenant_id, student_id, guardian_id, relationship) VALUES ($1, $2, $3, 'mere')`, [ids.ta, p7.s1, p7.g]);
+      for (const s of ['a', 'b']) {
+        p7[`item${s}`] = await q(`INSERT INTO stock_items(tenant_id, code, name, unit, min_qty) VALUES ($1, 'CRAIE', 'Craie', 'boîte', 2) RETURNING id`, [ids[`t${s}`]]);
+        await c.query(`INSERT INTO notifications(tenant_id, user_id, kind, title) VALUES ($1, $2, 'announcement', 'Pour le membre')`, [ids[`t${s}`], ids[`u${s}`]]);
+      }
+      await c.query(`INSERT INTO notifications(tenant_id, user_id, kind, title) VALUES ($1, $2, 'payment', 'Pour le parent')`, [ids.ta, p7.uc]);
+    } finally {
+      await c.end();
+    }
+  });
+
+  test('chaque école ne voit que ses communiqués, stocks et inventaires', async () => {
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await c.query(`INSERT INTO stock_movements(tenant_id, item_id, moved_on, kind, category, qty, qty_after, created_by) VALUES ($1, $2, current_date, 'in', 'purchase', 5, 0, $3)`,
+        [ids.ta, p7.itema, ids.ua]);
+      for (const t of ['announcements', 'stock_items', 'stock_counts', 'stock_count_lines', 'stock_movements', 'notifications']) {
+        assert.equal((await c.query(`SELECT count(*)::int AS n FROM ${t} WHERE tenant_id <> $1`, [ids.ta])).rows[0].n, 0, t);
+      }
+      assert.equal((await c.query(`SELECT count(*)::int AS n FROM stock_items`)).rows[0].n, 1);
+      await c.query('SAVEPOINT s');
+      await expectPgError('42501', c.query(`INSERT INTO stock_items(tenant_id, code, name, unit) VALUES ($1, 'PIRATE', 'Pirate', 'u')`, [ids.tb]));
+      await c.query('ROLLBACK TO SAVEPOINT s');
+      // Mouvement sur l'article d'une autre école : invisible, la clé composite refuse.
+      await expectPgError('23503', c.query(`INSERT INTO stock_movements(tenant_id, item_id, moved_on, kind, category, qty, qty_after, created_by) VALUES ($1, $2, current_date, 'in', 'purchase', 5, 0, $3)`,
+        [ids.ta, p7.itemb, ids.ua]));
+    });
+    await asApp({ scope: 'public' }, async (c) => {
+      for (const t of ['announcements', 'stock_items', 'stock_movements', 'notifications']) {
+        assert.equal((await c.query(`SELECT count(*)::int AS n FROM ${t}`)).rows[0].n, 0, `${t} sans contexte`);
+      }
+    });
+  });
+
+  test('notifications : lisibles et modifiables par leur seul destinataire', async () => {
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      assert.deepEqual((await c.query(`SELECT title FROM notifications`)).rows.map((r) => r.title), ['Pour le membre']);
+      assert.equal((await c.query(`UPDATE notifications SET read_at = now() WHERE user_id = $1`, [p7.uc])).rowCount, 0);
+      await expectPgError('42501', c.query(`UPDATE notifications SET title = 'Modifié'`));
+    });
+    await asApp({ tenant: ids.ta, user: p7.uc }, async (c) => {
+      assert.deepEqual((await c.query(`SELECT title FROM notifications`)).rows.map((r) => r.title), ['Pour le parent']);
+      await expectPgError('42501', c.query(`DELETE FROM notifications`));
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      await expectPgError('42501', c.query(`INSERT INTO notifications(tenant_id, user_id, kind, title) VALUES ($1, $2, 'payment', 'Intrus')`, [ids.tb, ids.ub]));
+    });
+  });
+
+  test('espace parent : app_my_students() ne renvoie que les enfants du compte connecté', async () => {
+    await asApp({ tenant: ids.ta, user: p7.uc }, async (c) => {
+      assert.deepEqual((await c.query(`SELECT * FROM app_my_students()`)).rows.map((r) => r.app_my_students), [p7.s1]);
+    });
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      assert.equal((await c.query(`SELECT count(*)::int AS n FROM app_my_students()`)).rows[0].n, 0);
+    });
+    await asApp({ tenant: ids.tb, user: p7.uc }, async (c) => {
+      assert.equal((await c.query(`SELECT count(*)::int AS n FROM app_my_students()`)).rows[0].n, 0, 'rien dans une autre école');
+    });
+  });
+
+  test('stock : jamais négatif, mouvements en ajout seul, annulation et inventaire par une autre personne', async () => {
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      const ins = (sql: string, p: unknown[]) => c.query(sql, p);
+      const e = (await ins(`INSERT INTO stock_movements(tenant_id, item_id, moved_on, kind, category, qty, qty_after, created_by)
+                            VALUES ($1, $2, current_date, 'in', 'purchase', 5, 0, $3) RETURNING id, qty_after::text`, [ids.ta, p7.itema, ids.ua])).rows[0];
+      assert.equal(e.qty_after, '5.000', 'solde calculé par la base, pas par le client');
+      await c.query('SAVEPOINT s');
+      await assert.rejects(ins(`INSERT INTO stock_movements(tenant_id, item_id, moved_on, kind, category, qty, qty_after, party, created_by)
+                                VALUES ($1, $2, current_date, 'out', 'issue', -6, 0, 'Classe', $3)`, [ids.ta, p7.itema, ids.ua]), (x: any) => x.hint === 'STOCK_INSUFFICIENT');
+      await c.query('ROLLBACK TO SAVEPOINT s');
+      await expectPgError('42501', c.query(`UPDATE stock_movements SET qty = 50 WHERE id = $1`, [e.id]));
+      await c.query('ROLLBACK TO SAVEPOINT s');
+      await expectPgError('42501', c.query(`DELETE FROM stock_movements WHERE id = $1`, [e.id]));
+      await c.query('ROLLBACK TO SAVEPOINT s');
+      await assert.rejects(ins(`INSERT INTO stock_movements(tenant_id, item_id, moved_on, kind, category, qty, qty_after, notes, reversal_of, created_by)
+                                VALUES ($1, $2, current_date, 'reversal', 'reversal', -5, 0, 'Erreur', $3, $4)`, [ids.ta, p7.itema, e.id, ids.ua]),
+        (x: any) => x.hint === 'SELF_REVERSAL_FORBIDDEN');
+      await c.query('ROLLBACK TO SAVEPOINT s');
+      const sc = (await ins(`INSERT INTO stock_counts(tenant_id, counted_on, created_by) VALUES ($1, current_date, $2) RETURNING id`, [ids.ta, ids.ua])).rows[0].id;
+      await assert.rejects(ins(`UPDATE stock_counts SET status = 'validated', validated_by = $2, validated_at = now() WHERE id = $1`, [sc, ids.ua]),
+        (x: any) => x.hint === 'SELF_VALIDATE_FORBIDDEN');
+      await c.query('ROLLBACK TO SAVEPOINT s');
+      // Un ajustement ne vient que d'un inventaire en cours.
+      await ins(`UPDATE stock_counts SET status = 'cancelled', cancelled_by = $2, cancelled_at = now(), cancel_reason = 'Reporté' WHERE id = $1`, [sc, ids.ua]);
+      await assert.rejects(ins(`INSERT INTO stock_movements(tenant_id, item_id, moved_on, kind, category, qty, qty_after, count_id, created_by)
+                                VALUES ($1, $2, current_date, 'adjust', 'inventory', 1, 0, $3, $4)`, [ids.ta, p7.itema, sc, ids.ua]), (x: any) => x.hint === 'COUNT_STATE');
+    });
+    // Annulation par une autre personne : acceptée, une seule fois.
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      const e = (await c.query(`INSERT INTO stock_movements(tenant_id, item_id, moved_on, kind, category, qty, qty_after, created_by)
+                                VALUES ($1, $2, current_date, 'in', 'purchase', 5, 0, $3) RETURNING id`, [ids.ta, p7.itema, ids.ua])).rows[0].id;
+      await c.query(`INSERT INTO stock_movements(tenant_id, item_id, moved_on, kind, category, qty, qty_after, created_by)
+                     VALUES ($1, $2, current_date, 'in', 'donation', 20, 0, $3)`, [ids.ta, p7.itema, ids.ua]);
+      await c.query(`SELECT set_config('app.user_id', $1, true)`, [p7.uc]);
+      await c.query(`INSERT INTO stock_movements(tenant_id, item_id, moved_on, kind, category, qty, qty_after, notes, reversal_of, created_by)
+                     VALUES ($1, $2, current_date, 'reversal', 'reversal', -5, 0, 'Erreur', $3, $4)`, [ids.ta, p7.itema, e, p7.uc]);
+      await expectPgError('23505', c.query(`INSERT INTO stock_movements(tenant_id, item_id, moved_on, kind, category, qty, qty_after, notes, reversal_of, created_by)
+                     VALUES ($1, $2, current_date, 'reversal', 'reversal', -5, 0, 'Encore', $3, $4)`, [ids.ta, p7.itema, e, p7.uc]));
+    });
+  });
+
+  test('communiqué : contenu immuable, jamais supprimé, retrait motivé', async () => {
+    await asApp({ tenant: ids.ta, user: ids.ua }, async (c) => {
+      const id = (await c.query(`INSERT INTO announcements(tenant_id, title, body, audience, published_by) VALUES ($1, 'Réunion', 'Samedi', 'parents', $2) RETURNING id`,
+        [ids.ta, ids.ua])).rows[0].id;
+      await c.query('SAVEPOINT s');
+      await assert.rejects(c.query(`UPDATE announcements SET body = 'Dimanche' WHERE id = $1`, [id]), (x: any) => x.hint === 'ANNOUNCEMENT_IMMUTABLE');
+      await c.query('ROLLBACK TO SAVEPOINT s');
+      await expectPgError('42501', c.query(`DELETE FROM announcements WHERE id = $1`, [id]));
+      await c.query('ROLLBACK TO SAVEPOINT s');
+      await expectPgError('23514', c.query(`UPDATE announcements SET status = 'withdrawn', withdrawn_by = $2, withdrawn_at = now() WHERE id = $1`, [id, ids.ua]));
+      await c.query('ROLLBACK TO SAVEPOINT s');
+      await c.query(`UPDATE announcements SET status = 'withdrawn', withdrawn_by = $2, withdrawn_at = now(), withdraw_reason = 'Annulée' WHERE id = $1`, [id, ids.ua]);
+      await assert.rejects(c.query(`UPDATE announcements SET status = 'published', withdrawn_by = NULL, withdrawn_at = NULL, withdraw_reason = NULL WHERE id = $1`, [id]),
+        (x: any) => x.hint === 'ALREADY_WITHDRAWN');
+    });
+  });
+});

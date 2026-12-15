@@ -61,8 +61,8 @@ describe('1. Création de deux établissements indépendants (administration cen
     const b = await asOwner('B');
     const ra = (await a.get('/school/roles')).body;
     const rb = (await b.get('/school/roles')).body;
-    assert.equal(ra.length, 10);
-    assert.equal(rb.length, 10);
+    assert.equal(ra.length, 11);
+    assert.equal(rb.length, 11);
     const idsA = new Set(ra.map((r: any) => r.id));
     assert.ok(rb.every((r: any) => !idsA.has(r.id)), 'role ids must not be shared');
   });

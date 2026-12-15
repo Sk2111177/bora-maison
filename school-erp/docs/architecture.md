@@ -153,7 +153,7 @@ erDiagram
   sections { uuid id PK; text code UK; text name; bool is_active }
   classes { uuid id PK; uuid academic_year_id "FK composite"; uuid level_id "FK composite"; uuid section_id "FK composite"; text division "A…ZZ"; text name; int capacity; uuid homeroom_membership_id }
   students { uuid id PK; text matricule UK; text last_name; text post_name; text first_name; char gender; date birth_date; text status; uuid client_ref UK }
-  guardians { uuid id PK; text full_name; text phone; uuid user_id "espace parent (phase 7)" }
+  guardians { uuid id PK; text full_name; text phone; uuid user_id "compte de l'espace parent" }
   student_guardians { uuid student_id; uuid guardian_id; text relationship; bool is_primary }
   enrollments { uuid id PK; uuid student_id; uuid academic_year_id; uuid class_id "FK (class, année, école)"; text kind; text status; date enrolled_on; date left_on; text leave_reason; uuid client_ref UK }
   enrollment_events { bigint id PK; uuid enrollment_id; text event; uuid from_class_id; uuid to_class_id; text reason }
@@ -421,6 +421,45 @@ seuil de réussite 50 %.
 Un enseignant n'accède qu'aux cours où il est désigné (`NOT_YOUR_COURSE`),
 contrôlé côté serveur à partir de son appartenance à l'école, jamais d'un
 identifiant transmis par le navigateur.
+
+## Schéma de la base (Phase 7 — parents, notifications, stocks, migration `0009_parents_notifications_stock.sql`)
+
+| Table / fonction | Rôle | Règles garanties par la base |
+|---|---|---|
+| `guardians.user_id` | Compte de l'espace parent d'un responsable | posé et retiré par l'API (secrétariat), audité ; un compte peut être relié à plusieurs responsables |
+| `app_my_students()` | Élèves dont le compte connecté est responsable, dans l'école courante | lit `app_user_id()` et `app_tenant_id()` posés par l'API ; jamais un identifiant transmis par le navigateur |
+| `notifications` | Notifications dans l'application (paiement, annulation, bulletin, retrait, communiqué, stock bas) | RLS **par utilisateur** : lecture et marquage seulement de ses propres notifications ; `erp_app` ne peut modifier que `read_at` ; lien interne seulement (pas de schéma d'URL) |
+| déclencheurs `notify_payment`, `notify_report` | Créent les notifications des parents lors d'un paiement, d'une annulation, d'une publication ou d'une annulation de bulletin | dans la même transaction que l'opération : pas de notification sans opération, pas d'opération sans notification |
+| `announcements` | Communiqués (toute l'école, parents, personnel, parents d'une classe) | jamais supprimés ; publiés directement ; contenu immuable (`ANNOUNCEMENT_IMMUTABLE`) ; retrait motivé, une seule fois (`ALREADY_WITHDRAWN`) |
+| `stock_items` | Articles (code, unité, seuil d'alerte, actif) | code unique par école ; unité figée dès le premier mouvement (API, `UNIT_LOCKED`) ; désactivation, jamais suppression |
+| `stock_movements` | Entrées, sorties, ajustements d'inventaire, annulations ; quantité signée | **ajout seul** ; l'article est verrouillé à chaque mouvement et un stock négatif est refusé (`STOCK_INSUFFICIENT`) ; `qty_after` calculé par la base ; coût et devise ensemble, à l'entrée seulement ; annulation = mouvement inverse exact, d'une entrée ou d'une sortie seulement (`NOT_REVERSIBLE`), une seule fois, **par une autre personne** (`SELF_REVERSAL_FORBIDDEN`), motivée ; ajustement seulement depuis un inventaire en cours ; article désactivé : ni entrée ni sortie (`ITEM_INACTIVE`) ; auteur posé par la base |
+| `stock_counts`, `stock_count_lines` | Inventaires (en cours → validé ou annulé) et quantités comptées | jamais supprimés ; validation **par une autre personne** que celle qui a compté (`SELF_VALIDATE_FORBIDDEN`) ; lignes modifiables seulement en cours ; annulation motivée ; inventaire clos figé (`COUNT_STATE`) |
+| déclencheur `stock_movements_alert` | Notifie les détenteurs de `school.stock.manage` quand un article passe sous son seuil | seulement au franchissement du seuil |
+
+Verrou applicatif `pg_advisory_xact_lock(hashtextextended(client_ref, 11))`
+pour l'idempotence des mouvements (même référence de soumission ⇒ même
+mouvement, `replayed: true`). À la validation d'un inventaire, chaque article
+compté est verrouillé, son stock théorique figé dans la ligne, et l'écart
+inscrit comme mouvement d'ajustement daté du jour de l'inventaire.
+
+L'espace parent est cloisonné **dans l'API** (`app_my_students()` à chaque
+requête, 404 sinon) ; la RLS reste, comme pour le reste du personnel,
+cloisonnée par école. Les notifications sont, elles, cloisonnées par
+utilisateur dans la base.
+
+| Permission | Usage | Rôles par défaut |
+|---|---|---|
+| `school.portal.access` | Espace parent (ses enfants seulement) | parent |
+| `school.parents.manage` | Ouvrir et retirer l'espace parent d'un responsable | propriétaire, directeur, secrétaire |
+| `school.announcements.read` / `.publish` | Lire / publier et retirer les communiqués | lecture : tout le personnel ; publication : propriétaire, directeur, secrétaire, responsable pédagogique, préfet |
+| `school.stock.read` / `.export` | Consulter, exporter | propriétaire, directeur, économe, comptable |
+| `school.stock.manage` / `.move` / `.count` | Articles / mouvements / inventaires (reçoit les alertes) | propriétaire, directeur, économe |
+| `school.stock.validate` | Annuler un mouvement, valider un inventaire (jamais les siens) | propriétaire, directeur, comptable |
+
+`school.portal.access` est attribuable par un propriétaire qui ne la détient
+pas (elle ne donne accès qu'à ses propres enfants : pas d'élévation de
+privilège). Les notifications ne figurent pas dans l'export de l'école
+(données personnelles de chaque utilisateur).
 
 ## Règles pour les phases suivantes
 

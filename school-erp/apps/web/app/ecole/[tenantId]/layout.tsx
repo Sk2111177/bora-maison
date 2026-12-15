@@ -1,6 +1,6 @@
 'use client';
 
-import { useParams } from 'next/navigation';
+import { useParams, usePathname } from 'next/navigation';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { AppShell } from '@/components/shell';
 import { Alert, Spinner } from '@/components/ui';
@@ -15,13 +15,24 @@ export default function SchoolLayout({ children }: { children: ReactNode }) {
     api<SchoolContext>('/school/context', { tenantId }).then(setCtx).catch((e) => setError(e.message));
   }, [tenantId]);
   useEffect(load, [load]);
+  // Compteur de notifications non lues, rafraîchi à chaque changement de page.
+  const pathname = usePathname();
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    if (!ctx || ctx.support) return;
+    api<{ unread: number }>('/school/notifications?limit=1', { tenantId }).then((r) => setUnread(r.unread)).catch(() => undefined);
+  }, [ctx, tenantId, pathname]);
 
   if (error) return <div className="mx-auto max-w-lg p-8"><Alert>{error}</Alert></div>;
   if (!ctx) return <Spinner />;
   const can = (p: string) => ctx.permissions.includes(p);
   const base = `/ecole/${tenantId}`;
+  const parentOnly = can('school.portal.access') && !can('school.students.read');
   const nav = [
-    { href: base, label: 'Tableau de bord' },
+    !parentOnly && { href: base, label: 'Tableau de bord' },
+    can('school.portal.access') && { href: `${base}/parent`, label: 'Mes enfants' },
+    !ctx.support && { href: `${base}/notifications`, label: unread ? `Notifications (${unread})` : 'Notifications' },
+    can('school.announcements.read') && { href: `${base}/communiques`, label: 'Communiqués' },
     can('school.students.read') && { href: `${base}/eleves`, label: 'Élèves' },
     can('school.classes.read') && { href: `${base}/classes`, label: 'Classes' },
     can('school.years.read') && { href: `${base}/annees`, label: 'Années et niveaux' },
@@ -37,6 +48,7 @@ export default function SchoolLayout({ children }: { children: ReactNode }) {
     can('school.treasury.read') && { href: `${base}/tresorerie`, label: 'Trésorerie' },
     can('school.expenses.read') && { href: `${base}/depenses`, label: 'Dépenses' },
     can('school.accounting.read') && { href: `${base}/comptabilite`, label: 'Comptabilité' },
+    can('school.stock.read') && { href: `${base}/stocks`, label: 'Stocks' },
     can('school.hr.read') && { href: `${base}/personnel`, label: 'Personnel' },
     can('school.payroll.read') && { href: `${base}/paie`, label: 'Paie' },
     can('school.profile.read') && { href: `${base}/parametres`, label: 'Établissement' },

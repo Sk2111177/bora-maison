@@ -8,9 +8,20 @@ import { Button } from './ui';
  * Bulletins imprimables (un par page) et palmarès d'une classe, rendus
  * exclusivement à partir des chiffres calculés par le serveur.
  */
-export function ReportCards({ data, watermark }: { data: ReportPayload; watermark: string | null }) {
+export function ReportCards({ data, watermark, single = false }: { data: ReportPayload; watermark: string | null; single?: boolean }) {
   const [view, setView] = useState<'list' | 'cards'>('list');
   const [only, setOnly] = useState<string>('');
+  if (single) {
+    // Espace parent : le serveur n'a renvoyé que la ligne de l'enfant ; pas de palmarès.
+    return (
+      <>
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <Button variant="secondary" onClick={() => window.print()}>Imprimer</Button>
+        </div>
+        {data.report.students.map((s) => <Card key={s.enrollmentId} data={data} student={s} watermark={watermark} />)}
+      </>
+    );
+  }
   const r = data.report;
   const last = r.columns[r.columns.length - 1]?.key;
   const ranked = [...r.students].sort((a, b) => (a.totals[last]?.rank ?? 1e9) - (b.totals[last]?.rank ?? 1e9) || a.name.localeCompare(b.name));

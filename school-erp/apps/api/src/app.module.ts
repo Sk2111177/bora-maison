@@ -27,10 +27,15 @@ import { GradesService } from './pedagogy/grades.service.js';
 import { PedagogyController } from './pedagogy/pedagogy.controller.js';
 import { PedagogyService } from './pedagogy/pedagogy.service.js';
 import { ReportsService } from './pedagogy/reports.service.js';
+import { NotificationsService } from './parents/notifications.service.js';
+import { ParentsController } from './parents/parents.controller.js';
+import { PortalService } from './parents/portal.service.js';
 import { PlatformController } from './platform/platform.controller.js';
 import { PlatformService } from './platform/platform.service.js';
 import { SchoolController } from './tenant/school.controller.js';
 import { SchoolService } from './tenant/school.service.js';
+import { StockController } from './stock/stock.controller.js';
+import { StockService } from './stock/stock.service.js';
 
 /**
  * Monolithe modulaire. Chaque phase ajoutera ses modules (élèves, finances,
@@ -42,7 +47,8 @@ export class AppModule {
     return {
       module: AppModule,
       controllers: [HealthController, AuthController, SchoolController, PlatformController, AcademicsController,
-        FinanceController, PublicReceiptController, AccountingController, HrController, PedagogyController],
+        FinanceController, PublicReceiptController, AccountingController, HrController, PedagogyController,
+        ParentsController, StockController],
       providers: [
         { provide: CONFIG, useValue: config },
         DbService,
@@ -64,6 +70,9 @@ export class AppModule {
         PedagogyService,
         GradesService,
         ReportsService,
+        PortalService,
+        NotificationsService,
+        StockService,
         { provide: APP_GUARD, useClass: AccessGuard },
         { provide: APP_FILTER, useClass: AllErrorsFilter },
       ],
