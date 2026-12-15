@@ -1,0 +1,49 @@
+name: School ERP — tests
+
+on:
+  push:
+    paths: ["school-erp/**", ".github/workflows/school-erp.yml"]
+  pull_request:
+    paths: ["school-erp/**", ".github/workflows/school-erp.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: school-erp
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
+    env:
+      PGPASSWORD: postgres
+      NODE_ENV: test
+      DATABASE_URL: postgres://erp_app:app_ci_pw@localhost:5432/school_erp_test
+      DATABASE_OWNER_URL: postgres://erp_owner:owner_ci_pw@localhost:5432/school_erp_test
+      SESSION_SECRET: ci-session-secret-ci-session-secret-ci-session-secret
+      DATA_ENCRYPTION_KEY: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: school-erp/package-lock.json
+      - name: Rôles et base de test
+        run: psql -h localhost -U postgres -v owner_pw=owner_ci_pw -v app_pw=app_ci_pw -v db=school_erp_test -f db/bootstrap.sql
+      - run: npm ci --no-audit --no-fund
+      - name: Analyse des dépendances (vulnérabilités connues)
+        run: npm audit --omit=dev --audit-level=high
+      - name: Tests API (RLS, bout en bout, sécurité, hors ligne)
+        run: npm test
+      - name: Typage et build du frontend
+        run: npm run typecheck -w apps/web && npm run build -w apps/web

@@ -1,0 +1,106 @@
+# School ERP — déploiement monoserveur.
+#   cp .env.docker.example .env.docker   (puis remplacer TOUS les secrets)
+#   docker compose --env-file .env.docker up -d --build
+# HTTPS automatique : ajouter --profile tls (variable DOMAIN requise).
+# Sauvegardes quotidiennes + test de restauration hebdomadaire : ajouter --profile backup.
+name: school-erp
+
+x-api-env: &api-env
+  NODE_ENV: production
+  DATABASE_URL: postgres://erp_app:${ERP_APP_PASSWORD}@db:5432/${ERP_DB:-school_erp}
+  DATABASE_OWNER_URL: postgres://erp_owner:${ERP_OWNER_PASSWORD}@db:5432/${ERP_DB:-school_erp}
+  SESSION_SECRET: ${SESSION_SECRET}
+  DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY}
+  COOKIE_SECURE: ${COOKIE_SECURE:-true}
+  TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-2}
+  ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+  PLATFORM_MFA_REQUIRED: "true"
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      ERP_OWNER_PASSWORD: ${ERP_OWNER_PASSWORD}
+      ERP_APP_PASSWORD: ${ERP_APP_PASSWORD}
+      ERP_DB: ${ERP_DB:-school_erp}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/bootstrap.sql:/bootstrap/bootstrap.sql:ro
+      - ./deploy/initdb.sh:/docker-entrypoint-initdb.d/10-bootstrap.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 20
+
+  migrate:
+    build: { context: ., dockerfile: deploy/Dockerfile.api }
+    image: school-erp-api
+    command: ["node", "dist/src/cli/migrate.js"]
+    environment: *api-env
+    depends_on: { db: { condition: service_healthy } }
+    restart: "no"
+
+  api:
+    image: school-erp-api
+    restart: unless-stopped
+    environment: *api-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.web
+      args: { API_INTERNAL_URL: "http://api:4000" }
+    restart: unless-stopped
+    depends_on: [api]
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+
+  caddy:
+    profiles: ["tls"]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment: { DOMAIN: "${DOMAIN:-localhost}" }
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [web]
+
+  backup:
+    profiles: ["backup"]
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      DATABASE_OWNER_URL: postgres://erp_owner:${ERP_OWNER_PASSWORD}@db:5432/${ERP_DB:-school_erp}
+      BACKUP_DIR: /backups
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+    volumes:
+      - ./scripts:/scripts:ro
+      - ${BACKUP_HOST_DIR:-./backups}:/backups
+    entrypoint: ["/bin/sh", "-c", "while true; do /scripts/backup.sh || echo 'BACKUP FAILED'; sleep 86400; done"]
+    # Après les migrations : la première sauvegarde contient le schéma complet.
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  # Test de restauration hebdomadaire de la dernière sauvegarde (base temporaire,
+  # contrôle d'intégrité SHA-256, RLS, isolation erp_app). Résultat dans les logs :
+  #   docker compose logs restore-check | grep "RESTORE TEST"
+  restore-check:
+    profiles: ["backup"]
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      ADMIN_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/postgres
+      APP_URL_TEMPLATE: postgres://erp_app:${ERP_APP_PASSWORD}@db:5432/%s
+    volumes:
+      - ./scripts:/scripts:ro
+      - ${BACKUP_HOST_DIR:-./backups}:/backups:ro
+    entrypoint: ["/bin/sh", "-c", "sleep 3600; while true; do LAST=$$(ls -t /backups/school_erp-*.dump 2>/dev/null | head -1); if [ -n \"$$LAST\" ]; then /scripts/restore-verify.sh \"$$LAST\" || echo 'RESTORE TEST FAILED'; else echo 'RESTORE TEST FAILED: no backup found'; fi; sleep 604800; done"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+volumes:
+  pgdata:
+  caddy_data:

@@ -1,0 +1,6 @@
+# Terminaison HTTPS automatique (Let's Encrypt). DOMAIN=ecoles.example.com
+{$DOMAIN} {
+	encode gzip
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	reverse_proxy web:3000
+}
