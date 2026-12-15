@@ -1,3 +1,4 @@
+import { checkOfflineCapture } from '../common/offline.js';
 import { randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { audit } from '../common/audit.js';
@@ -29,6 +30,8 @@ export interface PaymentInput {
   clientRef?: string;
   /** Caisse / compte qui reçoit l'argent (sinon : compte par défaut du mode et de la devise). */
   treasuryAccountId?: string | null;
+  /** Heure de saisie sur l'appareil, pour une opération saisie hors ligne puis synchronisée. */
+  capturedOfflineAt?: string;
 }
 
 interface OpenCharge { id: string; label: string; currency: Currency; balance: bigint }
@@ -60,6 +63,7 @@ export class PaymentsService {
           return { payment: await this.load(c, prev.id), replayed: true };
         }
       }
+      const offlineAt = await checkOfflineCapture(c, x.capturedOfflineAt);
       const amount = toCents(x.amount);
       if (amount <= 0n) throw new BadRequestException({ code: 'INVALID_AMOUNT', message: 'Montant invalide' });
       const student = await one(c, `SELECT id, last_name, post_name, first_name FROM students WHERE id = $1`, [x.studentId], 'Élève');
@@ -149,11 +153,11 @@ export class PaymentsService {
       const p = (await c.query(
         `INSERT INTO payments(tenant_id, receipt_no, student_id, paid_on, amount, currency, method, reference, payer_name, notes,
                               reference_currency, amount_reference, fx_usd_cdf, fx_rate_id, fx_rate_date, fx_rate_source,
-                              client_ref, verify_token, created_by, treasury_account_id)
-         VALUES (app_tenant_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) RETURNING id`,
+                              client_ref, verify_token, created_by, treasury_account_id, offline_captured_at)
+         VALUES (app_tenant_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) RETURNING id`,
         [receiptNo, x.studentId, paidOn, fromCents(amount), x.currency, x.method, x.reference ?? null, x.payerName ?? null, x.notes ?? null,
          base, fromCents(amountRef), fx?.rate ?? null, fx?.id ?? null, fx?.rate_date ?? null, fx?.source ?? null,
-         x.clientRef ?? null, randomBytes(18).toString('base64url'), ctx.userId, x.treasuryAccountId ?? null],
+         x.clientRef ?? null, randomBytes(18).toString('base64url'), ctx.userId, x.treasuryAccountId ?? null, offlineAt],
       )).rows[0];
       for (const a of allocs) {
         await c.query(
@@ -166,7 +170,7 @@ export class PaymentsService {
       await audit(c, ctx, {
         action: 'school.payment.created', entityType: 'payment', entityId: p.id,
         details: { receipt_no: receiptNo, student_id: x.studentId, student: fullName(student), amount: fromCents(amount), currency: x.currency,
-          method: x.method, fx_usd_cdf: fx?.rate ?? null, allocations: allocs.map((a) => ({ charge_id: a.chargeId, amount: fromCents(a.amount), applied: fromCents(a.applied) })) },
+          method: x.method, fx_usd_cdf: fx?.rate ?? null, offline_captured_at: offlineAt, allocations: allocs.map((a) => ({ charge_id: a.chargeId, amount: fromCents(a.amount), applied: fromCents(a.applied) })) },
       });
       return { payment: await this.load(c, p.id), replayed: false };
     });
@@ -177,6 +181,7 @@ export class PaymentsService {
       `SELECT p.id, p.receipt_no, p.paid_on, p.amount::text AS amount, p.currency, p.method, p.reference, p.payer_name, p.notes,
               p.reference_currency, p.amount_reference::text AS amount_reference, p.fx_usd_cdf::text AS fx_usd_cdf, p.fx_rate_date,
               p.fx_rate_source, p.status, p.cancel_reason, p.cancelled_at, p.verify_token, p.print_count, p.created_at, p.created_by,
+              p.offline_captured_at,
               u.full_name AS cashier, cu.full_name AS cancelled_by_name,
               s.id AS student_id, s.matricule, s.last_name, s.post_name, s.first_name,
               (SELECT cl.name FROM enrollments e JOIN classes cl ON cl.id = e.class_id

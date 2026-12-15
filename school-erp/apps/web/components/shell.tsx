@@ -4,12 +4,19 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { api } from '@/lib/api';
+import { offlineSupported, pendingCount, purgeUser } from '@/lib/offline';
 import { useSession } from '@/lib/session';
 
 export function TopBar({ title, children }: { title?: string; children?: ReactNode }) {
   const { me, refresh } = useSession();
   const router = useRouter();
   async function logout() {
+    // Les données hors ligne de l'utilisateur (liste chiffrée, opérations) sont effacées de l'appareil.
+    if (me && offlineSupported()) {
+      const pending = await pendingCount(me.user.id).catch(() => 0);
+      if (pending && !window.confirm(`${pending} opération(s) saisie(s) hors ligne n'ont pas encore été envoyées. Se déconnecter les effacera de cet appareil : elles ne seront jamais enregistrées. Continuer ?`)) return;
+      await purgeUser(me.user.id).catch(() => undefined);
+    }
     await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
     await refresh();
     router.replace('/login');

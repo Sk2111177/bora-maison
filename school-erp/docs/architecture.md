@@ -461,6 +461,42 @@ pas (elle ne donne accès qu'à ses propres enfants : pas d'élévation de
 privilège). Les notifications ne figurent pas dans l'export de l'école
 (données personnelles de chaque utilisateur).
 
+## Phase 8 — hors ligne, sécurité (migration `0010_offline_security.sql`)
+
+| Élément | Rôle |
+|---|---|
+| `payments.offline_captured_at`, `stock_movements.offline_captured_at` | Date déclarée de saisie hors ligne ; immuable, contrainte `≤ created_at + 10 min` ; l'API exige ≤ 7 jours et pas dans le futur (horloge de la base) |
+| `tenants.mfa_required` (+ `_changed_at`, `_changed_by`) | Politique MFA de l'école |
+
+```
+Navigateur (PWA)                                    Serveur
+┌───────────────────────────────┐
+│ sw.js : coquille statique,    │   jamais /api/*
+│ pages en réseau d'abord       │
+│ IndexedDB « school-erp-offline »│
+│  ├ keys  : CryptoKey AES-GCM  │   GET /school/offline/directory
+│  │         non exportable/user│ ◄──── (élèves inscrits sans montant,
+│  └ vault : répertoire + file  │        articles sans quantité ; audité)
+│    d'opérations, chiffrés     │
+│ syncPending() séquentiel ─────┼──► POST /school/payments
+│   { clientRef, capturedOfflineAt, … }  POST /school/stock/movements
+└───────────────────────────────┘   (mêmes contrôles qu'en ligne : session,
+                                     CSRF, permissions, RLS, idempotence)
+```
+
+États d'une opération sur l'appareil : `pending` (non encaissée) →
+`synced` (numéro de reçu / mouvement confirmé) ou `rejected` (refus métier,
+motif conservé). Une erreur réseau, 5xx, 401, CSRF, MFA exigée, école refusée
+ou limitation de débit **arrête** la synchronisation sans rien marquer : elle
+reprendra plus tard avec la même `clientRef`, donc sans doublon.
+
+Politique MFA : une permission est « sensible » si son action est `validate`
+ou `cancel`, ou si son domaine (paiements, frais, dépenses, comptabilité,
+trésorerie, paie, RH, taux, utilisateurs, rôles, profil, données) n'est pas en
+lecture seule. La garde d'accès bloque alors les comptes sans MFA vérifiée
+(`SCHOOL_MFA_REQUIRED`), sauf `GET /school/context` qui renvoie
+`mfaBlocked: true` pour que l'interface explique quoi faire.
+
 ## Règles pour les phases suivantes
 
 Toute nouvelle table propre à une école doit :
@@ -482,7 +518,7 @@ Finances (phases 3-4) — principes déjà arrêtés :
   agrégat ne mélange USD et CDF sans conversion explicite ;
 - écritures en partie double équilibrées (contrainte vérifiée en base) ;
 - clés d'idempotence uniques par école pour les paiements (fait en Phase 3) ;
-  paiements hors ligne en statut « en attente » jusqu'à confirmation du
-  serveur (Phase 8).
+  paiements hors ligne en statut « en attente » sur l'appareil jusqu'à
+  confirmation du serveur (fait en Phase 8).
 - chaque paiement valide et chaque annulation produisent une écriture
   équilibrée (fait en Phase 4, contrôlé par la base).

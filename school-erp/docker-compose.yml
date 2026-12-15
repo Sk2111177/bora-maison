@@ -2,7 +2,7 @@
 #   cp .env.docker.example .env.docker   (puis remplacer TOUS les secrets)
 #   docker compose --env-file .env.docker up -d --build
 # HTTPS automatique : ajouter --profile tls (variable DOMAIN requise).
-# Sauvegardes quotidiennes : ajouter --profile backup.
+# Sauvegardes quotidiennes + test de restauration hebdomadaire : ajouter --profile backup.
 name: school-erp
 
 x-api-env: &api-env
@@ -82,6 +82,22 @@ services:
       - ./scripts:/scripts:ro
       - ${BACKUP_HOST_DIR:-./backups}:/backups
     entrypoint: ["/bin/sh", "-c", "while true; do /scripts/backup.sh || echo 'BACKUP FAILED'; sleep 86400; done"]
+    depends_on: { db: { condition: service_healthy } }
+
+  # Test de restauration hebdomadaire de la dernière sauvegarde (base temporaire,
+  # contrôle d'intégrité SHA-256, RLS, isolation erp_app). Résultat dans les logs :
+  #   docker compose logs restore-check | grep "RESTORE TEST"
+  restore-check:
+    profiles: ["backup"]
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      ADMIN_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/postgres
+      APP_URL_TEMPLATE: postgres://erp_app:${ERP_APP_PASSWORD}@db:5432/%s
+    volumes:
+      - ./scripts:/scripts:ro
+      - ${BACKUP_HOST_DIR:-./backups}:/backups:ro
+    entrypoint: ["/bin/sh", "-c", "sleep 3600; while true; do LAST=$$(ls -t /backups/school_erp-*.dump 2>/dev/null | head -1); if [ -n \"$$LAST\" ]; then /scripts/restore-verify.sh \"$$LAST\" || echo 'RESTORE TEST FAILED'; else echo 'RESTORE TEST FAILED: no backup found'; fi; sleep 604800; done"]
     depends_on: { db: { condition: service_healthy } }
 
 volumes:

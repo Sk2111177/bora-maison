@@ -74,7 +74,8 @@ function Receipt() {
       </div>
       {isNew && !msg && p.print_count === 0 && <div className="print:hidden"><Alert kind="success">Paiement enregistré. Imprimez le reçu et remettez-le au parent.</Alert></div>}
       {msg && <div className="print:hidden"><Alert kind={msg.kind}>{msg.text}</Alert></div>}
-      <p className="text-sm text-slate-500 print:hidden">Impressions : {p.print_count} · Encaissé par {p.cashier ?? '—'} le {fmtDate(p.created_at)}</p>
+      <p className="text-sm text-slate-500 print:hidden">Impressions : {p.print_count} · Encaissé par {p.cashier ?? '—'} le {fmtDate(p.created_at)}
+        {p.offline_captured_at && <> · saisi hors ligne le {fmtDate(p.offline_captured_at)}, enregistré à la synchronisation</>}</p>
 
       <Card className="relative mx-auto max-w-2xl print:max-w-none print:shadow-none print:ring-0">
         {cancelled && (

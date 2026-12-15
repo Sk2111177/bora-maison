@@ -1,4 +1,4 @@
-# Guide utilisateur — Phases 1 à 7
+# Guide utilisateur — Phases 1 à 8
 
 ## Se connecter
 
@@ -393,6 +393,41 @@ tracé ; celui qui a compté ne peut pas valider. Un inventaire peut être
 
 **Mouvements** (*Stocks* → *Mouvements*) : journal filtré par période et type,
 export CSV ; *Exporter (CSV)* sur la page *Stocks* donne l'état des stocks.
+
+### Saisie hors ligne (Phase 8)
+Pour les caissiers et les économes, quand la connexion est instable.
+
+1. **En ligne**, ouvrir *Saisie hors ligne* (menu de l'école, ou raccourci de
+   l'application installée) puis **« Préparer : nom de l'école »**. L'appareil
+   reçoit la liste des élèves inscrits (sans aucun montant) et des articles
+   (sans quantités), chiffrée. À refaire au moins chaque semaine.
+2. **Sans réseau**, ouvrir la même page (un bandeau « Hors ligne » apparaît
+   sur les autres pages), choisir l'élève, saisir montant, devise et mode, puis
+   *Enregistrer sur l'appareil*. Un **bon de saisie provisoire** peut être
+   imprimé : **ce n'est pas un reçu**, l'argent n'est pas encore encaissé.
+3. **Au retour du réseau**, la synchronisation est automatique (ou *Synchroniser
+   maintenant*). Chaque opération devient « Confirmé par le serveur » avec son
+   **numéro de reçu officiel**, à remettre au payeur, ou « Refusé — non
+   enregistré » avec le motif (par exemple montant supérieur au reste à payer).
+   Le reçu officiel indique « saisi hors ligne le … ».
+
+Une opération ne peut pas être envoyée deux fois. Les saisies de plus de 7 jours
+sont refusées. La **déconnexion efface** toutes les données hors ligne de
+l'appareil ; s'il reste des opérations non envoyées, une confirmation est
+demandée (elles seraient perdues).
+
+### Sécurité de l'école (MFA obligatoire)
+*Paramètres* → *Sécurité des comptes* : le propriétaire peut **exiger la MFA** pour tous
+les comptes ayant des droits sensibles (finances, comptabilité, paie,
+utilisateurs, validations, annulations…). Il doit l'avoir activée lui-même. La
+liste montre qui ne l'a pas encore. Un compte concerné sans MFA voit un
+message et ne peut plus travailler dans l'école jusqu'à l'activation dans
+*Mon compte*. Les enseignants et parents en lecture ne sont pas concernés.
+
+### Installer l'application
+Ordinateur (Chrome, Edge) : icône *Installer* de la barre d'adresse.
+Android : menu ⋮ → *Installer l'application*. iPhone / iPad (Safari) :
+*Partager* → *Sur l'écran d'accueil*.
 
 ### Journal d'audit
 Historique non modifiable de toutes les opérations : qui, quand, quoi, depuis

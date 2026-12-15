@@ -1,3 +1,4 @@
+import { zOfflineAt } from '../common/offline.js';
 import { Body, Controller, Get, Param, Patch, Post, Put, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -37,7 +38,10 @@ const MovementSchema = z.object({
   notes: zOptText(500),
   expenseId: zUuid.nullable().optional(),
   clientRef: zUuid.optional(),
-}).strict();
+  capturedOfflineAt: zOfflineAt.optional(),
+}).strict().refine((x) => !x.capturedOfflineAt || (x.clientRef && x.movedOn), {
+  message: 'Une saisie hors ligne porte une référence de soumission et une date', path: ['capturedOfflineAt'],
+});
 const JournalQuery = z.object({
   from: zDate.optional(), to: zDate.optional(), itemId: zUuid.optional(), kind: z.enum(['in', 'out', 'adjust', 'reversal']).optional(),
 }).strict();

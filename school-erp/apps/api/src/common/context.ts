@@ -21,6 +21,8 @@ export interface RequestContext {
   membershipId?: string;
   /** Accès support plateforme (lecture seule) au lieu d'une appartenance. */
   supportSessionId?: string;
+  /** L'école exige la MFA pour ce compte sensible et la session n'est pas vérifiée. */
+  mfaBlocked?: boolean;
   permissions: Set<string>;
 }
 

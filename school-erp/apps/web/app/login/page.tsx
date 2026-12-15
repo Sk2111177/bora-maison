@@ -25,7 +25,8 @@ function LoginForm() {
       await api('/auth/login', { method: 'POST', body: { email, password, ...(needTotp ? { totp } : {}) } });
       await refresh();
       const next = params.get('next');
-      router.replace(next && next.startsWith('/') && !next.startsWith('//') ? next : '/espace');
+      // Chemin interne seulement : « //hôte » et « /\hôte » mèneraient vers un autre site.
+      router.replace(next && /^\/(?![\/\\])/.test(next) ? next : '/espace');
     } catch (err) {
       if (err instanceof ApiError && err.code === 'MFA_REQUIRED') {
         setNeedTotp(true);

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
+import { Pwa } from '@/components/pwa';
 import { SessionProvider } from '@/lib/session';
 import './globals.css';
 
@@ -8,7 +9,7 @@ export const metadata: Metadata = {
   description: 'Gestion scolaire multi-établissements',
   applicationName: 'School ERP',
   appleWebApp: { capable: true, title: 'School ERP', statusBarStyle: 'default' },
-  icons: { icon: '/icon.svg', apple: '/icon.svg' },
+  icons: { icon: '/icon.svg', apple: '/icon-192.png' },
 };
 
 export const viewport: Viewport = {
@@ -22,6 +23,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="fr">
       <body>
         <SessionProvider>{children}</SessionProvider>
+        <Pwa />
       </body>
     </html>
   );

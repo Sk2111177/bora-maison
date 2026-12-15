@@ -42,6 +42,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error(`Invalid configuration:\n${issues}`);
   }
   const c = parsed.data;
+  if (c.NODE_ENV === 'production') {
+    // Refus de démarrer avec une configuration dangereuse en production.
+    const problems = [
+      /change[-_]me/i.test(c.SESSION_SECRET) && 'SESSION_SECRET is still the example value',
+      /change[-_]me/i.test(c.DATA_ENCRYPTION_KEY) && 'DATA_ENCRYPTION_KEY is still the example value',
+      !c.ALLOWED_ORIGINS.trim() && 'ALLOWED_ORIGINS is required in production (e.g. https://ecoles.example.com)',
+    ].filter(Boolean);
+    if (problems.length) throw new Error(`Unsafe production configuration:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
+  }
   return {
     ...c,
     cookieSecure: c.COOKIE_SECURE ?? c.NODE_ENV === 'production',

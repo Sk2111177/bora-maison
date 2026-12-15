@@ -1,3 +1,4 @@
+import { zOfflineAt } from '../common/offline.js';
 import { Body, Controller, Get, NotFoundException, Param, Patch, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -67,7 +68,10 @@ const PaymentSchema = z.object({
   allocations: z.array(z.object({ chargeId: zUuid, amount: zAmount }).strict()).max(100).optional(),
   clientRef: zUuid.optional(),
   treasuryAccountId: zUuid.nullable().optional(),
-}).strict();
+  capturedOfflineAt: zOfflineAt.optional(),
+}).strict().refine((x) => !x.capturedOfflineAt || (x.clientRef && x.paidOn), {
+  message: 'Une saisie hors ligne porte une référence de soumission et une date', path: ['capturedOfflineAt'],
+});
 const YearQuery = z.object({ yearId: zUuid.optional() });
 const JournalQuery = z.object({
   from: zDate.optional(),

@@ -36,6 +36,8 @@ import { SchoolController } from './tenant/school.controller.js';
 import { SchoolService } from './tenant/school.service.js';
 import { StockController } from './stock/stock.controller.js';
 import { StockService } from './stock/stock.service.js';
+import { OfflineController } from './offline/offline.controller.js';
+import { OfflineService } from './offline/offline.service.js';
 
 /**
  * Monolithe modulaire. Chaque phase ajoutera ses modules (élèves, finances,
@@ -48,7 +50,7 @@ export class AppModule {
       module: AppModule,
       controllers: [HealthController, AuthController, SchoolController, PlatformController, AcademicsController,
         FinanceController, PublicReceiptController, AccountingController, HrController, PedagogyController,
-        ParentsController, StockController],
+        ParentsController, StockController, OfflineController],
       providers: [
         { provide: CONFIG, useValue: config },
         DbService,
@@ -73,6 +75,7 @@ export class AppModule {
         PortalService,
         NotificationsService,
         StockService,
+        OfflineService,
         { provide: APP_GUARD, useClass: AccessGuard },
         { provide: APP_FILTER, useClass: AllErrorsFilter },
       ],

@@ -35,7 +35,10 @@ APP_URL_TEMPLATE='postgres://erp_app:…@localhost/%s' \
 scripts/restore-verify.sh /srv/backups/school_erp-20261214T180858Z.dump
 ```
 
-À planifier **chaque semaine** (cron) et à consigner. Sur un système en
+À planifier **chaque semaine** (cron) et à consigner. Avec Docker Compose,
+le service `restore-check` (profil `backup`) le fait automatiquement sur la
+dernière sauvegarde (première exécution une heure après le démarrage, puis tous
+les 7 jours) ; le résultat est dans `docker compose logs restore-check`. Sur un système en
 production, un écart de comptage par rapport à la source est normal si des
 écritures ont eu lieu après la sauvegarde ; lancer alors le test sans
 `SOURCE_URL` ou sur la sauvegarde d'une base figée.
@@ -50,6 +53,21 @@ row counts identical to source
 RLS enabled on all tenant tables
 erp_app without context sees 0 tenants
 schema version: 0002_permissions_catalog.sql
+RESTORE TEST PASSED
+```
+
+Exécution réelle lors de la livraison de la Phase 8 (base de démonstration
+complète, schéma 0010, 712 Ko) :
+
+```
+backup ok: …/school_erp-20261215T044623Z.dump (712K)
+school_erp-20261215T044623Z.dump: OK
+restored into restore_check_20261215044654
+restored counts: academic_years=4 accounting_settings=2 announcements=4 audit_log=764 …
+row counts identical to source
+RLS enabled on all tenant tables
+erp_app without context sees 0 tenants
+schema version: 0010_offline_security.sql
 RESTORE TEST PASSED
 ```
 

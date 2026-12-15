@@ -13,6 +13,7 @@ import { hmac, safeEqual, sha256 } from '../common/crypto.js';
 import type { AppRequest, RequestContext, Scope } from '../common/context.js';
 import { PERMISSION_KEY, SCOPE_KEY } from '../common/decorators.js';
 import { DbService, isUuid } from '../db/db.service.js';
+import { hasSensitivePermission } from '../common/sensitive.js';
 
 export const SESSION_COOKIE = 'erp_sid';
 export const TENANT_HEADER = 'x-tenant-id';
@@ -161,7 +162,7 @@ export class AccessGuard implements CanActivate {
 
       // L'appartenance est prouvée : on ouvre le contexte de l'école.
       await c.query(`SELECT set_config('app.tenant_id', $1, true)`, [tenantId]);
-      const tenant = (await c.query(`SELECT status FROM tenants WHERE id = $1`, [tenantId])).rows[0];
+      const tenant = (await c.query(`SELECT status, mfa_required FROM tenants WHERE id = $1`, [tenantId])).rows[0];
       const perms = m
         ? (await c.query(
             `SELECT DISTINCT rp.permission_code AS code
@@ -171,7 +172,7 @@ export class AccessGuard implements CanActivate {
             [m.id],
           )).rows
         : (await c.query(`SELECT code FROM permissions WHERE scope = 'school' AND action = 'read'`)).rows;
-      return { membershipId: m?.id as string | undefined, supportId: support?.id, status: tenant?.status as string, perms };
+      return { membershipId: m?.id as string | undefined, supportId: support?.id, status: tenant?.status as string, mfaRequired: !!tenant?.mfa_required, perms };
     });
 
     if (!resolved) {
@@ -212,10 +213,24 @@ export class AccessGuard implements CanActivate {
       });
     }
 
+    // L'école exige la MFA pour les comptes sensibles : sans session vérifiée
+    // par un second facteur, seul le contexte reste lisible (pour l'afficher).
+    let perms = resolved.perms.map((r) => r.code as string);
+    if (resolved.membershipId && resolved.mfaRequired && !(ctx.mfaEnabled && ctx.mfaVerified) && hasSensitivePermission(perms)) {
+      if (!(req.method === 'GET' && /\/school\/context\/?$/.test(req.path))) {
+        throw new ForbiddenException({
+          code: 'SCHOOL_MFA_REQUIRED',
+          message: "Cet établissement exige l'authentification multifacteur pour votre compte : activez-la dans « Mon compte »",
+        });
+      }
+      ctx.mfaBlocked = true;
+      perms = [];
+    }
+
     ctx.tenantId = tenantId;
     ctx.tenantStatus = resolved.status;
     ctx.membershipId = resolved.membershipId;
     ctx.supportSessionId = resolved.supportId;
-    ctx.permissions = new Set(resolved.perms.map((r) => r.code as string));
+    ctx.permissions = new Set(perms);
   }
 }

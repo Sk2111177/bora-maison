@@ -392,7 +392,7 @@ describe('Stocks', () => {
     const b = T.B.owner;
     assert.equal(ok(await b.get('/school/stock/items')).items.length, 0);
     assert.equal((await b.get(`/school/stock/items/${ids.craie}`)).status, 404);
-    assert.equal((await b.post('/school/stock/movements', { itemId: ids.craie, kind: 'in', category: 'donation', qty: 1 })).status, 400);
+    assert.equal((await b.post('/school/stock/movements', { itemId: ids.craie, kind: 'in', category: 'donation', qty: 1 })).status, 404);
     assert.equal((await b.post(`/school/stock/movements/${ids.entry}/reverse`, { reason: 'Intrusion' })).status, 404);
     assert.equal(ok(await b.get('/school/stock/counts')).length, 0);
     assert.equal(ok(await b.get('/school/notifications')).items.length, 0);

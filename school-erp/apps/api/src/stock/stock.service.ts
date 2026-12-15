@@ -1,3 +1,4 @@
+import { checkOfflineCapture } from '../common/offline.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { audit } from '../common/audit.js';
 import { dbCtx, type RequestContext } from '../common/context.js';
@@ -37,6 +38,8 @@ export interface MovementInput {
   notes?: string | null;
   expenseId?: string | null;
   clientRef?: string;
+  /** Heure de saisie sur l'appareil (saisie hors ligne synchronisée). */
+  capturedOfflineAt?: string;
 }
 
 /** Niveau de stock de chaque article (somme des mouvements) et dernier coût d'achat non annulé. */
@@ -56,7 +59,7 @@ const LEVELS_SQL = `
 const MOVEMENT_COLUMNS = `
   m.id, m.item_id, i.code AS item_code, i.name AS item_name, i.unit, m.moved_on, m.kind, m.category,
   m.qty::text AS qty, m.qty_after::text AS qty_after, m.unit_cost::text AS unit_cost, m.currency, m.party, m.reference, m.notes,
-  m.expense_id, e.expense_no, m.count_id, m.reversal_of, m.created_by, u.full_name AS created_by_name, m.created_at,
+  m.expense_id, e.expense_no, m.count_id, m.reversal_of, m.created_by, u.full_name AS created_by_name, m.created_at, m.offline_captured_at,
   rv.id AS reversed_by_id, rv.created_at AS reversed_at, rv.notes AS reversal_reason, ru.full_name AS reversed_by_name`;
 const MOVEMENT_FROM = `
   FROM stock_movements m JOIN stock_items i ON i.id = m.item_id
@@ -155,6 +158,8 @@ export class StockService {
           return { ...(await this.loadMovement(c, prev.id)), replayed: true };
         }
       }
+      await one(c, `SELECT id FROM stock_items WHERE id = $1`, [x.itemId], 'Article');
+      const offlineAt = await checkOfflineCapture(c, x.capturedOfflineAt);
       const inCats = ['purchase', 'donation', 'return', 'other'];
       const outCats = ['issue', 'loss', 'other'];
       if (!(x.kind === 'in' ? inCats : outCats).includes(x.category)) {
@@ -182,12 +187,12 @@ export class StockService {
       const qty = x.kind === 'in' ? x.qty : `-${x.qty}`;
       const row = (await c.query(
         `INSERT INTO stock_movements(tenant_id, item_id, moved_on, kind, category, qty, qty_after, unit_cost, currency, party, reference,
-                                     notes, expense_id, client_ref, created_by)
-         VALUES (app_tenant_id(), $1, $2, $3, $4, $5, 0, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id, qty_after::text AS qty_after`,
+                                     notes, expense_id, client_ref, created_by, offline_captured_at)
+         VALUES (app_tenant_id(), $1, $2, $3, $4, $5, 0, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id, qty_after::text AS qty_after`,
         [x.itemId, movedOn, x.kind, x.category, qty, x.unitCost ?? null, x.currency ?? null, x.party ?? null, x.reference ?? null,
-         x.notes ?? null, x.expenseId ?? null, x.clientRef ?? null, ctx.userId])).rows[0];
+         x.notes ?? null, x.expenseId ?? null, x.clientRef ?? null, ctx.userId, offlineAt])).rows[0];
       await audit(c, ctx, { action: `school.stock.${x.kind === 'in' ? 'entry' : 'issue'}`, entityType: 'stock_movement', entityId: row.id,
-        details: { item_id: x.itemId, qty, category: x.category, party: x.party ?? null, qty_after: row.qty_after } });
+        details: { item_id: x.itemId, qty, category: x.category, party: x.party ?? null, qty_after: row.qty_after, offline_captured_at: offlineAt } });
       return { ...(await this.loadMovement(c, row.id)), replayed: false };
     });
   }

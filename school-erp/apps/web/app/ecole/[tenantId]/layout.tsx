@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { AppShell } from '@/components/shell';
@@ -25,6 +26,17 @@ export default function SchoolLayout({ children }: { children: ReactNode }) {
 
   if (error) return <div className="mx-auto max-w-lg p-8"><Alert>{error}</Alert></div>;
   if (!ctx) return <Spinner />;
+  if (ctx.mfaBlocked) {
+    return (
+      <div className="mx-auto max-w-lg space-y-4 p-8">
+        <Alert kind="warning">
+          <strong>{ctx.tenant.name}</strong> exige l'authentification multifacteur pour les comptes qui gèrent l'argent,
+          la paie, les utilisateurs ou qui valident des opérations. Activez-la dans votre compte, puis revenez.
+        </Alert>
+        <Link href="/compte" className="inline-block rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white">Activer la MFA</Link>
+      </div>
+    );
+  }
   const can = (p: string) => ctx.permissions.includes(p);
   const base = `/ecole/${tenantId}`;
   const parentOnly = can('school.portal.access') && !can('school.students.read');
@@ -49,6 +61,7 @@ export default function SchoolLayout({ children }: { children: ReactNode }) {
     can('school.expenses.read') && { href: `${base}/depenses`, label: 'Dépenses' },
     can('school.accounting.read') && { href: `${base}/comptabilite`, label: 'Comptabilité' },
     can('school.stock.read') && { href: `${base}/stocks`, label: 'Stocks' },
+    (can('school.payments.create') || can('school.stock.move')) && { href: '/hors-ligne', label: 'Saisie hors ligne' },
     can('school.hr.read') && { href: `${base}/personnel`, label: 'Personnel' },
     can('school.payroll.read') && { href: `${base}/paie`, label: 'Paie' },
     can('school.profile.read') && { href: `${base}/parametres`, label: 'Établissement' },

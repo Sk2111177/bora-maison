@@ -4,6 +4,7 @@ import { dbCtx, type RequestContext } from '../common/context.js';
 import { hashPassword, validatePasswordStrength } from '../common/crypto.js';
 import { DbService, type DbClient } from '../db/db.service.js';
 import { exportTenantData } from './export.js';
+import { hasSensitivePermission } from '../common/sensitive.js';
 
 /** Permissions limitées par construction aux données de la personne elle-même. */
 const SELF_SCOPED_PERMISSIONS = new Set(['school.portal.access']);
@@ -25,7 +26,7 @@ export class SchoolService {
   context(ctx: RequestContext) {
     return this.tx(ctx, async (c) => {
       const tenant = (await c.query(
-        `SELECT id, slug, name, logo_url, status, base_currency, timezone, country FROM tenants WHERE id = app_tenant_id()`,
+        `SELECT id, slug, name, logo_url, status, base_currency, timezone, country, mfa_required FROM tenants WHERE id = app_tenant_id()`,
       )).rows[0];
       const roles = ctx.membershipId
         ? (await c.query(
@@ -39,8 +40,50 @@ export class SchoolService {
         roles,
         permissions: [...ctx.permissions].sort(),
         support: ctx.supportSessionId ? { sessionId: ctx.supportSessionId, readOnly: true } : null,
+        mfaBlocked: !!ctx.mfaBlocked,
         readOnly: !!ctx.supportSessionId || ['suspended', 'expired', 'cancelled'].includes(ctx.tenantStatus ?? ''),
       };
+    });
+  }
+
+  /** Politique MFA de l'école et comptes sensibles sans MFA. */
+  security(ctx: RequestContext) {
+    return this.tx(ctx, async (c) => {
+      const t = (await c.query(
+        `SELECT t.mfa_required, t.mfa_required_changed_at, u.full_name AS mfa_required_changed_by_name
+           FROM tenants t LEFT JOIN users u ON u.id = t.mfa_required_changed_by WHERE t.id = app_tenant_id()`)).rows[0];
+      const members = (await c.query(
+        `SELECT u.id, u.full_name, u.email, u.mfa_enabled, array_agg(DISTINCT rp.permission_code) AS perms,
+                string_agg(DISTINCT r.name, ', ') AS roles
+           FROM memberships m JOIN users u ON u.id = m.user_id
+           JOIN membership_roles mr ON mr.membership_id = m.id JOIN roles r ON r.id = mr.role_id
+           JOIN role_permissions rp ON rp.role_id = r.id
+          WHERE m.status = 'active' GROUP BY u.id ORDER BY u.full_name`)).rows;
+      const sensitive = members.filter((m) => hasSensitivePermission(m.perms))
+        .map(({ perms: _p, ...m }) => m);
+      return { ...t, sensitiveMembers: sensitive, withoutMfa: sensitive.filter((m) => !m.mfa_enabled).length };
+    });
+  }
+
+  /** Exiger (ou non) la MFA des comptes sensibles. Qui l'exige doit l'avoir activée lui-même. */
+  setMfaPolicy(ctx: RequestContext, required: boolean) {
+    if (required && !(ctx.mfaEnabled && ctx.mfaVerified)) {
+      throw new ForbiddenException({
+        code: 'MFA_SELF_REQUIRED',
+        message: 'Activez d’abord la MFA sur votre propre compte (et reconnectez-vous avec un code) avant de l’exiger',
+      });
+    }
+    return this.tx(ctx, async (c) => {
+      const before = (await c.query(`SELECT mfa_required FROM tenants WHERE id = app_tenant_id() FOR UPDATE`)).rows[0];
+      if (before.mfa_required === required) return { mfaRequired: required, changed: false };
+      await c.query(
+        `UPDATE tenants SET mfa_required = $1, mfa_required_changed_at = now(), mfa_required_changed_by = $2 WHERE id = app_tenant_id()`,
+        [required, ctx.userId]);
+      await audit(c, ctx, {
+        action: required ? 'school.security.mfa_required' : 'school.security.mfa_optional',
+        entityType: 'tenant', entityId: ctx.tenantId, details: { before: before.mfa_required, after: required },
+      });
+      return { mfaRequired: required, changed: true };
     });
   }
 

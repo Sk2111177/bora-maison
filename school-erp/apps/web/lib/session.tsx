@@ -23,7 +23,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     }
   }, []);
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    void refresh();
+    // Page ouverte hors ligne : la session est relue dès le retour du réseau.
+    const online = () => { void refresh(); };
+    window.addEventListener('online', online);
+    return () => window.removeEventListener('online', online);
+  }, [refresh]);
   return <Ctx.Provider value={{ me, loading, refresh }}>{children}</Ctx.Provider>;
 }
 

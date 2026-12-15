@@ -57,6 +57,18 @@ export class SchoolController {
     return this.school.context(ctx);
   }
 
+  @Get('security')
+  @RequirePermission('school.users.read')
+  security(@Ctx() ctx: RequestContext) {
+    return this.school.security(ctx);
+  }
+
+  @Post('security/mfa-policy')
+  @RequirePermission('school.profile.update')
+  setMfaPolicy(@Ctx() ctx: RequestContext, @Body() body: unknown) {
+    return this.school.setMfaPolicy(ctx, parse(z.object({ required: z.boolean() }).strict(), body).required);
+  }
+
   @Get('profile')
   @RequirePermission('school.profile.read')
   profile(@Ctx() ctx: RequestContext) {

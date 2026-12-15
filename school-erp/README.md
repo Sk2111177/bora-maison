@@ -16,9 +16,9 @@ Row-Level Security.
 | **5** | Ressources humaines et paie | ✅ **livrée et testée** |
 | **6** | Pédagogie et bulletins | ✅ **livrée et testée** |
 | **7** | Parents, notifications, stocks | ✅ **livrée et testée** |
-| 8 | PWA hors ligne, synchronisation, tests de sécurité, déploiement | à faire (manifeste PWA seulement) |
+| **8** | PWA hors ligne, synchronisation, tests de sécurité, déploiement | ✅ **livrée et testée** (limites : [validation Phase 8](docs/validation-phase8.md)) |
 
-Ce qui fonctionne aujourd'hui (Phases 1 à 4) :
+Ce qui fonctionne aujourd'hui (Phases 1 à 8) :
 
 - **Administration centrale** : création d'établissements avec leur propriétaire,
   statuts d'abonnement (essai, actif, en attente de paiement, suspendu, expiré,
@@ -119,10 +119,26 @@ Ce qui fonctionne aujourd'hui (Phases 1 à 4) :
   personne** (écarts → ajustements), alerte de stock bas, valeur estimée par
   devise, exports CSV. Aucun SMS ni e-mail n'est envoyé (aucun fournisseur
   configuré).
-- **224 tests automatisés** dont l'isolation RLS testée directement en base.
-
-Les fonctions de la phase 8 (hors ligne, synchronisation) **n'existent pas
-encore**.
+- **PWA, hors ligne, sécurité (Phase 8)** : application **installable**
+  (Windows, macOS, Linux, Android, iPhone/iPad) avec un service worker qui ne
+  met **jamais** en cache les réponses de l'API. **Saisie hors ligne** des
+  encaissements et des mouvements de stock (page « Saisie hors ligne ») :
+  l'appareil est préparé en ligne (liste des élèves inscrits **sans aucun
+  montant** et des articles **sans quantités**), les données sont **chiffrées
+  sur l'appareil** (AES-GCM, clé non exportable propre à l'utilisateur) et
+  **effacées à la déconnexion**. Une opération hors ligne **n'est pas
+  encaissée** : elle le devient quand le serveur la confirme et lui donne un
+  numéro de reçu ; le serveur revérifie tout (droits, reste à payer, stock).
+  Synchronisation idempotente (aucun doublon même en cas de renvois multiples),
+  refus motivés visibles, saisie plus vieille que 7 jours refusée. **MFA
+  obligatoire par école** pour les comptes ayant des droits sensibles
+  (finances, comptabilité, paie, utilisateurs…). En-têtes de sécurité et CSP,
+  refus de démarrer en production avec des secrets par défaut, analyse des
+  dépendances en CI, **test de restauration des sauvegardes** automatisé.
+- **248 tests automatisés** (dont l'isolation RLS testée directement en base
+  et 24 tests de sécurité : injection SQL, accès croisés, CSRF, sessions
+  falsifiées, débit, entrées malformées) + un scénario navigateur hors ligne
+  de bout en bout (`scripts/e2e-offline.mjs`).
 
 ## Démarrage rapide (développement)
 
@@ -183,6 +199,14 @@ psql -U postgres -v owner_pw='owner_dev_pw' -v app_pw='app_dev_pw' -v db=school_
 npm test
 ```
 
+Scénario navigateur hors ligne (application construite et lancée avec
+`next start`, API démarrée, données de démonstration) :
+
+```bash
+BASE_URL=http://localhost:3000 EMAIL=caissier@batisseurs.demo PASSWORD='Demo!2026-erp' \
+  node scripts/e2e-offline.mjs
+```
+
 ## Documentation
 
 - [Architecture et schéma de la base](docs/architecture.md)
@@ -197,6 +221,7 @@ npm test
 - [Validation de la Phase 5](docs/validation-phase5.md)
 - [Validation de la Phase 6](docs/validation-phase6.md)
 - [Validation de la Phase 7](docs/validation-phase7.md)
+- [Validation de la Phase 8](docs/validation-phase8.md)
 
 ## Structure
 

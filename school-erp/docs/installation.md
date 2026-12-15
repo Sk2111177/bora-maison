@@ -25,6 +25,12 @@ Services lancés :
 | `web` | interface Next.js |
 | `caddy` (profil `tls`) | HTTPS automatique Let's Encrypt, HSTS |
 | `backup` (profil `backup`) | sauvegarde quotidienne dans `./backups` |
+| `restore-check` (profil `backup`) | test de restauration hebdomadaire de la dernière sauvegarde (`docker compose logs restore-check \| grep "RESTORE TEST"`) |
+
+> L'API **refuse de démarrer** en production (`Unsafe production configuration`)
+> si `SESSION_SECRET` ou `DATA_ENCRYPTION_KEY` contiennent encore « change-me »,
+> ou si `ALLOWED_ORIGINS` est vide. Renseigner `ALLOWED_ORIGINS` avec l'adresse
+> publique exacte, par exemple `https://ecoles.votre-domaine.com`.
 
 Créer le premier super administrateur :
 
@@ -65,7 +71,8 @@ docker build --secret id=npm_ca,src=/chemin/ca.crt --build-arg HTTPS_PROXY=... -
    `public` à côté, comme dans `deploy/Dockerfile.web`).
 7. Reverse proxy HTTPS (Caddy, Nginx) vers le port 3000. Régler
    `TRUST_PROXY_HOPS` sur le nombre de proxys devant l'API (2 avec Caddy → Next).
-8. Gérer les processus avec systemd ; planifier `scripts/backup.sh` (cron).
+8. Gérer les processus avec systemd ; planifier `scripts/backup.sh` (cron,
+   quotidien) et `scripts/restore-verify.sh` (cron, hebdomadaire).
 
 ## 3. Variables d'environnement de l'API
 
@@ -82,10 +89,33 @@ docker build --secret id=npm_ca,src=/chemin/ca.crt --build-arg HTTPS_PROXY=... -
 | `LOGIN_MAX_FAILURES_PER_ACCOUNT` / `LOGIN_LOCK_MINUTES` | 5 / 15 | verrouillage |
 | `LOGIN_MAX_FAILURES_PER_IP` / `LOGIN_WINDOW_MINUTES` | 30 / 15 | limitation par IP |
 | `RATE_LIMIT_PER_MINUTE` | 600 | requêtes par IP et par minute |
-| `ALLOWED_ORIGINS` | vide | origines autorisées pour les écritures |
+| `ALLOWED_ORIGINS` | vide | origines autorisées pour les écritures — **obligatoire en production** |
 | `DATABASE_POOL_MAX` | 20 | connexions PostgreSQL |
 
-## 4. Montée en charge
+## 4. Installer l'application sur les appareils (PWA)
+
+L'application doit être servie en **HTTPS** (profil `tls`) pour être
+installable et pour que la saisie hors ligne fonctionne (service worker et
+chiffrement WebCrypto exigent un contexte sécurisé ; `localhost` est accepté
+pour les essais).
+
+| Appareil | Procédure |
+|---|---|
+| Windows, Linux, macOS (Chrome, Edge) | icône « Installer » dans la barre d'adresse, ou menu ⋮ → *Installer School ERP* |
+| macOS (Safari 17+) | menu *Fichier* → *Ajouter au Dock* |
+| Android (Chrome) | menu ⋮ → *Installer l'application* / *Ajouter à l'écran d'accueil* |
+| iPhone, iPad (Safari) | bouton *Partager* → *Sur l'écran d'accueil* |
+
+Pour la saisie hors ligne, chaque caissier ou économe doit **une fois en ligne**
+ouvrir *Saisie hors ligne* et « Préparer cet appareil » (à refaire au moins
+chaque semaine). Recommander un **verrouillage de l'appareil** (code, empreinte)
+et des comptes système distincts : les données hors ligne sont chiffrées, mais
+la clé reste dans le même profil de navigateur.
+
+Après une mise à jour, les appareils récupèrent la nouvelle version au
+rechargement suivant (le service worker est servi sans cache).
+
+## 5. Montée en charge
 
 Plusieurs centaines d'établissements tiennent dans une seule base PostgreSQL
 grâce aux index `tenant_id`. Étapes suivantes, sans réécriture : plusieurs

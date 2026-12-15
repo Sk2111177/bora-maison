@@ -36,6 +36,7 @@ export interface Payment {
   payer_name: string | null; notes: string | null; reference_currency: Currency; amount_reference: string; fx_usd_cdf: string | null;
   fx_rate_date: string | null; fx_rate_source: string | null; status: 'valid' | 'cancelled'; cancel_reason: string | null;
   cancelled_at: string | null; cancelled_by_name: string | null; verify_token: string; print_count: number; created_at: string;
+  offline_captured_at?: string | null;
   cashier: string | null; student_id: string; matricule: string; last_name: string; post_name: string | null; first_name: string | null;
   class_name: string | null; school_name: string; school_address: string | null; school_phone: string | null;
   allocations: { charge_id: string; amount: string; applied_amount: string; label: string; charge_currency: Currency; balance_now: string }[];

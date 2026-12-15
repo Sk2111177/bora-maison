@@ -1,6 +1,6 @@
 # Sécurité
 
-État au terme de la Phase 1. « ✅ » = implémenté et couvert par un test
+État au terme de la Phase 8. « ✅ » = implémenté et couvert par un test
 automatisé ; « 🔧 » = implémenté, à valider en exploitation ; « ⏳ » = prévu.
 
 ## Isolation des établissements
@@ -30,7 +30,7 @@ automatisé ; « 🔧 » = implémenté, à valider en exploitation ; « ⏳ » 
 | Révocation : déconnexion, changement de mot de passe (autres sessions), liste et fermeture des sessions | ✅ |
 | MFA TOTP (RFC 6238), secret chiffré AES-256-GCM, anti-rejeu | ✅ |
 | MFA obligatoire pour toute l'administration centrale | ✅ |
-| MFA obligatoire pour certains rôles d'école (propriétaire, comptable) | ⏳ paramètre par école (Phase 4, avec les opérations financières) |
+| MFA obligatoire par école pour les comptes ayant des droits sensibles (finances, comptabilité, trésorerie, paie, RH, taux, utilisateurs, rôles, profil, données, toute validation ou annulation) — paramètre « Sécurité » de l'école, activable seulement par un responsable ayant lui-même la MFA ; sans MFA, ces comptes sont bloqués (`SCHOOL_MFA_REQUIRED`) jusqu'à l'activation | ✅ `security.test.ts` |
 
 ## Autorisations
 
@@ -41,7 +41,7 @@ automatisé ; « 🔧 » = implémenté, à valider en exploitation ; « ⏳ » 
 | Personne ne modifie ses propres rôles ni un rôle qu'il détient | ✅ |
 | Anti-escalade : on n'attribue que des droits que l'on possède ; rôle propriétaire géré par un propriétaire | ✅ |
 | Toujours au moins un propriétaire actif / un super administrateur | ✅ |
-| Validation par une personne différente de l'auteur (paiements, dépenses, paie) | ⏳ Phases 3-5 (permission `validate` distincte + contrôle auteur ≠ validateur) |
+| Validation / annulation par une personne différente de l'auteur (dépenses, paie, écritures, stocks, inventaires…) | ✅ (`SELF_VALIDATE_FORBIDDEN`, `SELF_CANCEL_FORBIDDEN`, `SELF_REVERSAL_FORBIDDEN`) |
 
 ## Données et journalisation
 
@@ -53,11 +53,28 @@ automatisé ; « 🔧 » = implémenté, à valider en exploitation ; « ⏳ » 
 | Journal d'audit en ajout seul, écrit dans la même transaction que l'opération | ✅ |
 | Colonnes secrètes (`password_hash`, `mfa_secret_enc`) illisibles par `erp_app` | ✅ |
 | Export sans aucun secret | ✅ |
-| En-têtes de sécurité (helmet, `X-Frame-Options`, `nosniff`, HSTS via Caddy) | 🔧 |
+| En-têtes de sécurité API (helmet, `X-Frame-Options`, `nosniff`, HSTS, `Cache-Control: no-store`) | ✅ `security.test.ts` |
+| Politique CSP de l'interface (`default-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`, `connect-src 'self'`) | 🔧 `script-src` autorise encore `'unsafe-inline'` (scripts d'amorçage Next.js) |
+| Démarrage refusé en production si `SESSION_SECRET` / `DATA_ENCRYPTION_KEY` contiennent « change-me » ou si `ALLOWED_ORIGINS` est vide | ✅ |
+| Redirection après connexion limitée aux chemins internes (pas de redirection ouverte) | ✅ |
 | HTTPS obligatoire (Caddy + Let's Encrypt) | 🔧 profil `tls` de Docker Compose |
-| Stockage objet privé pour documents et logos (URLs signées) | ⏳ Phase 2 (en Phase 1, le logo est une URL https) |
+| Stockage objet privé pour documents et logos (URLs signées) | ⏳ non réalisé : le logo reste une URL https, aucun document n'est téléversé |
 | Chaînage cryptographique du journal d'audit (preuve d'intégrité) | ⏳ |
-| Tests d'intrusion externes, analyse de dépendances en CI | ⏳ Phase 8 |
+| Tests de sécurité automatisés : injection SQL, accès direct par identifiant (IDOR) inter-écoles, affectation de masse, CSRF, cookies falsifiés ou révoqués, origine refusée, limitation de débit, corps trop gros / JSON invalide sans fuite d'information | ✅ `security.test.ts` |
+| Analyse des dépendances (`npm audit --omit=dev --audit-level=high`) en CI | ✅ workflow GitHub (0 vulnérabilité au moment de la livraison) |
+| Test d'intrusion par un tiers indépendant | ⏳ **non réalisé** — recommandé avant la mise en production |
+
+## Hors ligne (PWA)
+
+| Mesure | État |
+|---|---|
+| Le service worker ne met jamais en cache `/api/*` (aucune donnée métier dans le cache HTTP) | ✅ `e2e-offline.mjs` |
+| Données hors ligne chiffrées (AES-GCM 256, clé non exportable par utilisateur, données liées à l'utilisateur) | ✅ vérifié : aucun nom ni matricule en clair dans IndexedDB |
+| Données préparées minimales : élèves inscrits sans montants, articles sans quantités ; préparation journalisée (`school.offline.prepared`) | ✅ |
+| Effacement des données hors ligne et de la clé à la déconnexion (avertissement s'il reste des opérations non envoyées) | ✅ |
+| Opération hors ligne jamais considérée comme encaissée avant confirmation du serveur ; le serveur revérifie droits, reste à payer et stock | ✅ |
+| Doubles soumissions : référence client unique + verrou transactionnel ; renvois multiples simultanés → un seul enregistrement | ✅ |
+| Date de saisie déclarée par l'appareil bornée (≤ 7 jours, pas dans le futur) et immuable | ✅ |
 
 ## Secrets à protéger
 

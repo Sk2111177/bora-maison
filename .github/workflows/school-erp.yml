@@ -41,7 +41,9 @@ jobs:
       - name: Rôles et base de test
         run: psql -h localhost -U postgres -v owner_pw=owner_ci_pw -v app_pw=app_ci_pw -v db=school_erp_test -f db/bootstrap.sql
       - run: npm ci --no-audit --no-fund
-      - name: Tests API (RLS + bout en bout)
+      - name: Analyse des dépendances (vulnérabilités connues)
+        run: npm audit --omit=dev --audit-level=high
+      - name: Tests API (RLS, bout en bout, sécurité, hors ligne)
         run: npm test
       - name: Typage et build du frontend
         run: npm run typecheck -w apps/web && npm run build -w apps/web
