@@ -1,0 +1,7 @@
+# Scripts exécutés dans des conteneurs Linux : toujours en fins de ligne LF,
+# même après un clone sous Windows (sinon « /bin/sh^M: not found »).
+*.sh        text eol=lf
+*.sql       text eol=lf
+Caddyfile   text eol=lf
+Dockerfile* text eol=lf
+*.yml       text eol=lf
